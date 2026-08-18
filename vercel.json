@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/api/github/:path*", "destination": "/api/github" }
+  ]
+}
