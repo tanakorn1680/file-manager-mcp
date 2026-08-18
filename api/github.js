@@ -76,10 +76,7 @@ async function getBranches(repo) {
 }
 
 async function uploadFiles(repo, branch, files, message) {
-  const refData = await gh(`/repos/${repo}/git/ref/heads/${branch}`);
-  const commitSha = refData.object.sha;
-  const commitData = await gh(`/repos/${repo}/git/commits/${commitSha}`);
-  const baseTreeSha = commitData.tree.sha;
+  const { commitSha, treeSha: baseTreeSha } = await getBranchTree(repo, branch);
 
   const treeItems = await Promise.all(files.map(async f => {
     const blob = await gh(`/repos/${repo}/git/blobs`, {
@@ -107,20 +104,34 @@ async function uploadFiles(repo, branch, files, message) {
   return { commitSha: commit.sha };
 }
 
-// Recursively collect all file paths inside a folder using the recursive tree API
-async function expandFolders(repo, branch, items) {
+// Fetch the current commit + root tree SHA for a branch (shared helper)
+async function getBranchTree(repo, branch) {
+  const refData = await gh(`/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`);
+  const commitSha = refData.object.sha;
+  const commitData = await gh(`/repos/${repo}/git/commits/${commitSha}`);
+  return { commitSha, treeSha: commitData.tree.sha };
+}
+
+// Recursively collect all file blobs inside folders using the recursive tree API.
+// Fetches the full tree only once and reuses it for all folder expansions.
+async function expandFolders(repo, branch, items, rootTreeSha) {
   const filePaths = [];
+  let fullTree = null; // lazy-loaded once if any dir is present
+
   for (const item of items) {
-    if (item.type === 'dir') {
-      // Use Git Trees API with recursive=1 to get all files under this folder
-      const refData = await gh(`/repos/${repo}/git/ref/heads/${branch}`);
-      const commitSha = refData.object.sha;
-      const commitData = await gh(`/repos/${repo}/git/commits/${commitSha}`);
-      const treeData = await gh(`/repos/${repo}/git/trees/${commitData.tree.sha}?recursive=1`);
+    // Normalise type — GitHub API returns 'dir', but also accept 'tree' defensively
+    const isDir = item.type === 'dir' || item.type === 'tree';
+
+    if (isDir) {
+      // Load full recursive tree once
+      if (!fullTree) {
+        const treeData = await gh(`/repos/${repo}/git/trees/${rootTreeSha}?recursive=1`);
+        fullTree = treeData.tree;
+      }
       const prefix = item.path + '/';
-      treeData.tree
-        .filter(t => t.type === 'blob' && t.path.startsWith(prefix))
-        .forEach(t => filePaths.push({ path: t.path, sha: t.sha }));
+      const blobs = fullTree.filter(t => t.type === 'blob' && t.path.startsWith(prefix));
+      // A completely empty folder only has a .gitkeep — still include it so the commit removes it
+      blobs.forEach(t => filePaths.push({ path: t.path, sha: t.sha }));
     } else {
       filePaths.push({ path: item.path, sha: item.sha });
     }
@@ -129,22 +140,20 @@ async function expandFolders(repo, branch, items) {
 }
 
 async function deleteFiles(repo, branch, files, message) {
-  // Expand any folders into their constituent files
-  const allFiles = await expandFolders(repo, branch, files);
+  // Get branch HEAD once — reuse for expand + commit
+  const { commitSha, treeSha } = await getBranchTree(repo, branch);
+
+  // Expand any folders into their constituent file blobs
+  const allFiles = await expandFolders(repo, branch, files, treeSha);
 
   if (!allFiles.length) throw new Error('No files found to delete');
 
-  // Always use Tree API so single-file and multi-file use same code path
-  const refData = await gh(`/repos/${repo}/git/ref/heads/${branch}`);
-  const commitSha = refData.object.sha;
-  const commitData = await gh(`/repos/${repo}/git/commits/${commitSha}`);
-  const baseTreeSha = commitData.tree.sha;
-
+  // Build a tree that sets each blob sha to null (deletion)
   const treeItems = allFiles.map(f => ({ path: f.path, mode: '100644', type: 'blob', sha: null }));
 
   const tree = await gh(`/repos/${repo}/git/trees`, {
     method: 'POST',
-    body: JSON.stringify({ base_tree: baseTreeSha, tree: treeItems }),
+    body: JSON.stringify({ base_tree: treeSha, tree: treeItems }),
   });
 
   const defaultMsg = files.length === 1
