@@ -294,6 +294,26 @@
   </div>
 </div>
 
+<!-- Visibility Dialog -->
+<div class="overlay center" id="overlay-visibility">
+  <div class="dialog">
+    <div class="dialog-title">Change Visibility</div>
+    <div class="dialog-body">
+      <p style="font-size:15px;margin-bottom:10px">
+        <strong id="vis-repo-name"></strong>
+      </p>
+      <p style="font-size:14px;color:var(--text-muted);margin-bottom:6px">
+        Current: <strong id="vis-current"></strong> → <strong id="vis-target"></strong>
+      </p>
+      <p style="font-size:13px;color:var(--text-muted)" id="vis-warning"></p>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn btn-outline" id="btn-vis-cancel">Cancel</button>
+      <button class="btn" id="btn-vis-confirm">Confirm</button>
+    </div>
+  </div>
+</div>
+
 <!-- Toast -->
 <div id="toast"></div>
 

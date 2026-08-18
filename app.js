@@ -151,7 +151,7 @@ function renderRepos(repos) {
     return;
   }
   list.innerHTML = repos.map(r => `
-    <div class="repo-item" data-name="${r.name}" data-branch="${r.defaultBranch || 'main'}">
+    <div class="repo-item" data-name="${r.name}" data-branch="${r.defaultBranch || 'main'}" data-private="${r.private}">
       <div class="repo-icon">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M9 19c-5 1.5-5-2.5-7-3m14 6v-3.87a3.37 3.37 0 00-.94-2.61c3.14-.35 6.44-1.54 6.44-7A5.44 5.44 0 0020 4.77 5.07 5.07 0 0019.91 1S18.73.65 16 2.48a13.38 13.38 0 00-7 0C6.27.65 5.09 1 5.09 1A5.07 5.07 0 005 4.77a5.44 5.44 0 00-1.5 3.78c0 5.42 3.3 6.61 6.44 7A3.37 3.37 0 009 18.13V22"/>
@@ -161,7 +161,11 @@ function renderRepos(repos) {
         <div class="repo-name">${r.name}</div>
         ${r.description ? `<div class="repo-desc">${r.description}</div>` : ''}
       </div>
-      <span class="repo-badge ${r.private ? 'private' : 'public'}">${r.private ? 'Private' : 'Public'}</span>
+      <span class="repo-badge ${r.private ? 'private' : 'public'} badge-tap"
+            data-repo="${r.name}" data-is-private="${r.private}"
+            title="Tap to change visibility">
+        ${r.private ? 'Private' : 'Public'}
+      </span>
     </div>
   `).join('');
 
@@ -170,6 +174,45 @@ function renderRepos(repos) {
       openRepo(el.dataset.name, el.dataset.branch);
     });
   });
+
+  // Badge tap → open visibility confirm (stop propagation so row click doesn't fire)
+  list.querySelectorAll('.badge-tap').forEach(badge => {
+    badge.addEventListener('click', e => {
+      e.stopPropagation();
+      const repo = badge.dataset.repo;
+      const isPrivate = badge.dataset.isPrivate === 'true';
+      confirmVisibility(repo, isPrivate);
+    });
+  });
+}
+
+function confirmVisibility(repo, currentlyPrivate) {
+  const toPrivate = !currentlyPrivate;
+  $('vis-repo-name').textContent = repo.split('/')[1] || repo;
+  $('vis-current').textContent = currentlyPrivate ? 'Private' : 'Public';
+  $('vis-target').textContent = toPrivate ? 'Private' : 'Public';
+  $('vis-warning').textContent = toPrivate
+    ? 'The repository will no longer be publicly accessible.'
+    : 'Anyone on the internet will be able to see this repository.';
+  $('btn-vis-confirm').textContent = `Make ${toPrivate ? 'Private' : 'Public'}`;
+  $('btn-vis-confirm').className = `btn ${toPrivate ? 'btn-outline' : 'btn-danger'}`;
+  overlayOpen('overlay-visibility');
+  $('btn-vis-confirm').onclick = () => doSetVisibility(repo, toPrivate);
+}
+
+async function doSetVisibility(repo, toPrivate) {
+  overlayClose('overlay-visibility');
+  toast('Updating…');
+  try {
+    await api('setVisibility', { repo, private: toPrivate }, 'POST');
+    // Update local state
+    const r = state.repos.find(x => x.name === repo);
+    if (r) r.private = toPrivate;
+    toast(`Set to ${toPrivate ? 'Private' : 'Public'}`, 'success');
+    renderRepos(state.repos);
+  } catch (err) {
+    toast(err.message, 'error');
+  }
 }
 
 $('btn-refresh-repos').addEventListener('click', loadRepos);
@@ -855,6 +898,12 @@ $('btn-commit-confirm').addEventListener('click', async () => {
 });
 
 $('commit-msg-input').addEventListener('keydown', e => { if (e.key === 'Enter') $('btn-commit-confirm').click(); });
+
+// ── Visibility Dialog ──────────────────────────────────────────────────────
+$('btn-vis-cancel').addEventListener('click', () => overlayClose('overlay-visibility'));
+$('overlay-visibility').addEventListener('click', e => {
+  if (e.target === $('overlay-visibility')) overlayClose('overlay-visibility');
+});
 
 // ── Init ───────────────────────────────────────────────────────────────────
 loadRepos();

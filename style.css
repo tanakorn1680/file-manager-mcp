@@ -176,6 +176,16 @@ body {
   background: var(--success-light);
   color: var(--success);
 }
+.badge-tap {
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: filter 0.15s;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+}
+.badge-tap:active { filter: brightness(0.85); }
 
 /* ── Breadcrumb ───────────────────────────────────────────────────────────── */
 .breadcrumb {

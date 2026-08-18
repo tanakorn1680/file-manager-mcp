@@ -209,6 +209,14 @@ async function downloadFiles(repo, branch, files) {
   return { files: results };
 }
 
+async function setVisibility(repo, isPrivate) {
+  const data = await gh(`/repos/${repo}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ private: isPrivate }),
+  });
+  return { private: data.private, name: data.full_name };
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -266,6 +274,11 @@ module.exports = async function handler(req, res) {
       case 'download': {
         const { repo, branch, files } = req.body;
         return res.json({ ok: true, data: await downloadFiles(repo, branch, files) });
+      }
+
+      case 'setVisibility': {
+        const { repo, private: isPrivate } = req.body;
+        return res.json({ ok: true, data: await setVisibility(repo, isPrivate) });
       }
 
       default:
