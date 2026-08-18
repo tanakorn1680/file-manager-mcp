@@ -112,26 +112,35 @@ async function getBranchTree(repo, branch) {
   return { commitSha, treeSha: commitData.tree.sha };
 }
 
-// Recursively collect all file blobs inside folders using the recursive tree API.
-// Fetches the full tree only once and reuses it for all folder expansions.
-async function expandFolders(repo, branch, items, rootTreeSha) {
+// Recursively list ALL blobs inside a folder path using Contents API (no truncation risk).
+async function listFolderContents(repo, branch, folderPath) {
+  const blobs = [];
+  // Contents API returns array of {name, path, type, sha, size}
+  const items = await gh(`/repos/${repo}/contents/${encodeURIComponent(folderPath)}?ref=${encodeURIComponent(branch)}`);
+  const arr = Array.isArray(items) ? items : [items];
+
+  for (const item of arr) {
+    if (item.type === 'file') {
+      blobs.push({ path: item.path, sha: item.sha });
+    } else if (item.type === 'dir') {
+      // Recurse into subdirectory
+      const sub = await listFolderContents(repo, branch, item.path);
+      blobs.push(...sub);
+    }
+  }
+  return blobs;
+}
+
+// Expand folders into their constituent file blobs using Contents API.
+async function expandFolders(repo, branch, items) {
   const filePaths = [];
-  let fullTree = null; // lazy-loaded once if any dir is present
 
   for (const item of items) {
-    // Normalise type — GitHub API returns 'dir', but also accept 'tree' defensively
     const isDir = item.type === 'dir' || item.type === 'tree';
 
     if (isDir) {
-      // Load full recursive tree once
-      if (!fullTree) {
-        const treeData = await gh(`/repos/${repo}/git/trees/${rootTreeSha}?recursive=1`);
-        fullTree = treeData.tree;
-      }
-      const prefix = item.path + '/';
-      const blobs = fullTree.filter(t => t.type === 'blob' && t.path.startsWith(prefix));
-      // A completely empty folder only has a .gitkeep — still include it so the commit removes it
-      blobs.forEach(t => filePaths.push({ path: t.path, sha: t.sha }));
+      const blobs = await listFolderContents(repo, branch, item.path);
+      filePaths.push(...blobs);
     } else {
       filePaths.push({ path: item.path, sha: item.sha });
     }
@@ -140,15 +149,15 @@ async function expandFolders(repo, branch, items, rootTreeSha) {
 }
 
 async function deleteFiles(repo, branch, files, message) {
-  // Get branch HEAD once — reuse for expand + commit
+  // Get branch HEAD once
   const { commitSha, treeSha } = await getBranchTree(repo, branch);
 
   // Expand any folders into their constituent file blobs
-  const allFiles = await expandFolders(repo, branch, files, treeSha);
+  const allFiles = await expandFolders(repo, branch, files);
 
   if (!allFiles.length) throw new Error('No files found to delete');
 
-  // Build a tree that sets each blob sha to null (deletion)
+  // Build a tree that nulls every blob (deletion)
   const treeItems = allFiles.map(f => ({ path: f.path, mode: '100644', type: 'blob', sha: null }));
 
   const tree = await gh(`/repos/${repo}/git/trees`, {
