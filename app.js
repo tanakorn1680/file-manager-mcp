@@ -430,7 +430,6 @@ async function openRepo(name, branch) {
   // If switching to a different repo, clear staged files from the old one
   if (state.currentRepo !== name) {
     state.stagedFiles.clear();
-    updateStagedBadge();
   }
   state.currentRepo = name;
   state.currentBranch = branch || 'main';
@@ -439,6 +438,11 @@ async function openRepo(name, branch) {
   state.selected.clear();
   $('files-repo-name').textContent = name.split('/')[1] || name;
   $('branch-label').textContent = state.currentBranch;
+
+  // Show Commit all button only in Stage Mode
+  $('btn-commit-staged').style.display = state.editMode === 'stage' ? '' : 'none';
+  $('staged-badge').style.display = 'none';
+
   showScreen('files');
   updateSelectBar();
   updateStagedBadge();
@@ -1061,28 +1065,36 @@ async function doZipUpload() {
 
 // ── Staging Area ────────────────────────────────────────────────────────────
 
-// Update the staged-files badge in the Files topbar
+// Update the "Commit all (N)" badge in Files topbar
 function updateStagedBadge() {
   const count = state.stagedFiles.size;
   const badge = $('staged-badge');
   const btn = $('btn-commit-staged');
-  if (count > 0) {
+  if (state.editMode === 'stage' && count > 0) {
     badge.textContent = count;
     badge.style.display = 'inline-flex';
     btn.style.display = 'inline-flex';
+    btn.style.opacity = '';
+    btn.style.pointerEvents = '';
+  } else if (state.editMode === 'stage') {
+    badge.style.display = 'none';
+    // Keep button visible in stage mode even at 0 (grayed out feel), just hide badge
+    btn.style.display = 'inline-flex';
+    btn.style.opacity = '0.4';
+    btn.style.pointerEvents = 'none';
   } else {
     badge.style.display = 'none';
     btn.style.display = 'none';
   }
 }
 
-// Stage current editor content (no GitHub push)
+// Stage Mode: save file to memory queue (no GitHub push)
 function stageCurrentFile() {
   const content = $('editor-textarea').value;
   const contentB64 = btoa(unescape(encodeURIComponent(content)));
   const file = state.editingFile;
 
-  // Replace if already staged (stage again = update)
+  // Replace if already staged (re-saving = update staged version)
   state.stagedFiles.set(file.path, {
     path: file.path,
     sha: file.sha,
@@ -1090,15 +1102,13 @@ function stageCurrentFile() {
     content: contentB64,
   });
 
-  // Update editor state so dirty flag resets
-  state.editorOriginal = content;
   setEditorDirty(false);
   updateStagedBadge();
+  toast(`"${file.name}" saved`, 'success');
 
-  toast(`"${file.name}" staged`, 'success');
-  // Return to file list so user can open the next file
+  // Return to file list — user picks next file to edit
   showScreen('files');
-  renderFiles(); // refresh dots
+  renderFiles(); // refresh orange dots
 }
 
 // Guard: warn before leaving repo with uncommitted staged files
@@ -1213,18 +1223,31 @@ async function openEditor(file) {
   $('editor-filename').textContent = file.name;
   $('editor-textarea').value = 'Loading…';
 
-  // Show/hide Stage button based on current edit mode
-  const stageBtn = $('btn-stage-file');
-  const saveBtn = $('btn-save-file');
+  // Stage Mode: only "Save" button (stores in memory, back to files)
+  // Quick Edit: only "Commit" button (pushes to GitHub immediately)
   if (state.editMode === 'stage') {
-    stageBtn.style.display = '';
-    saveBtn.textContent = 'Commit now';
+    $('btn-stage-file').style.display = '';
+    $('btn-save-file').style.display = 'none';
   } else {
-    stageBtn.style.display = 'none';
-    saveBtn.textContent = 'Commit';
+    $('btn-stage-file').style.display = 'none';
+    $('btn-save-file').style.display = '';
+    $('btn-save-file').textContent = 'Commit';
   }
 
   showScreen('editor');
+
+  // If file is already staged, load the staged (unsaved) version
+  if (state.editMode === 'stage' && state.stagedFiles.has(file.path)) {
+    const staged = state.stagedFiles.get(file.path);
+    // Decode base64 back to text
+    try {
+      const text = decodeURIComponent(escape(atob(staged.content)));
+      state.editorOriginal = text;
+      $('editor-textarea').value = text;
+      setEditorDirty(false);
+      return;
+    } catch {}
+  }
 
   try {
     const data = await api('file', { repo: state.currentRepo, path: file.path, branch: state.currentBranch });
@@ -1253,40 +1276,44 @@ function guardEditorBack(onContinue) {
 }
 
 $('btn-back-editor').addEventListener('click', () => {
-  guardEditorBack(() => {
+  if (state.editMode === 'stage') {
+    // In Stage Mode: back = discard unsaved edits to this file (staged version untouched)
     setEditorDirty(false);
     showScreen('files');
-  });
+  } else {
+    guardEditorBack(() => {
+      setEditorDirty(false);
+      showScreen('files');
+    });
+  }
 });
 
-// Unsaved dialog — Discard
+// Unsaved dialog — Discard (Quick Edit only)
 $('btn-unsaved-discard').addEventListener('click', () => {
   overlayClose('overlay-unsaved');
   setEditorDirty(false);
   if (state.pendingNavCallback) { state.pendingNavCallback(); state.pendingNavCallback = null; }
 });
 
-// Unsaved dialog — Save & Continue
+// Unsaved dialog — Save & Continue (Quick Edit only)
 $('btn-unsaved-save').addEventListener('click', async () => {
   overlayClose('overlay-unsaved');
   const defaultMsg = `Update ${state.editingFile.name}`;
   $('commit-msg-input').value = defaultMsg;
   overlayOpen('overlay-commit');
-  // After commit resolves, call pending callback
   setTimeout(() => $('commit-msg-input').focus(), 300);
-  // pendingNavCallback will be invoked inside btn-commit-confirm after save
 });
 
-// "Stage" button — save to staging queue, no GitHub push
+// Stage Mode: "Save" — store in memory, return to file list
 $('btn-stage-file').addEventListener('click', () => {
   stageCurrentFile();
 });
 
-// "Commit now" button — commit this single file immediately (existing flow)
+// Quick Edit: "Commit" — push to GitHub immediately
 $('btn-save-file').addEventListener('click', () => {
   const defaultMsg = `Update ${state.editingFile.name}`;
   $('commit-msg-input').value = defaultMsg;
-  state.pendingNavCallback = null; // normal save, no pending nav
+  state.pendingNavCallback = null;
   overlayOpen('overlay-commit');
   setTimeout(() => $('commit-msg-input').focus(), 300);
 });
