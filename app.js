@@ -21,6 +21,8 @@ const state = {
   actionTarget: null,  // file item being actioned
   repoActionTarget: null, // { name, branch, private } for repo action sheet
   pendingNavCallback: null, // fn to call after unsaved-changes dialog resolves
+  // Staging area: path → { path, sha, name, content (base64), originalContent }
+  stagedFiles: new Map(),
 };
 
 // ── API ────────────────────────────────────────────────────────────────────
@@ -385,6 +387,11 @@ $('repo-search').addEventListener('input', e => {
 
 // ── File Screen ────────────────────────────────────────────────────────────
 async function openRepo(name, branch) {
+  // If switching to a different repo, clear staged files from the old one
+  if (state.currentRepo !== name) {
+    state.stagedFiles.clear();
+    updateStagedBadge();
+  }
   state.currentRepo = name;
   state.currentBranch = branch || 'main';
   state.currentPath = '';
@@ -394,6 +401,7 @@ async function openRepo(name, branch) {
   $('branch-label').textContent = state.currentBranch;
   showScreen('files');
   updateSelectBar();
+  updateStagedBadge();
   await Promise.all([loadFiles(), loadBranches()]);
 }
 
@@ -430,10 +438,12 @@ function renderFiles() {
   list.innerHTML = state.files.map(f => {
     const isDir = f.type === 'dir';
     const sel = state.selected.has(f.path);
+    const staged = state.stagedFiles.has(f.path);
     return `
-    <div class="file-item ${sel ? 'selected' : ''}" data-path="${f.path}" data-type="${f.type}" data-sha="${f.sha || ''}" data-name="${f.name}">
+    <div class="file-item ${sel ? 'selected' : ''} ${staged ? 'file-staged' : ''}" data-path="${f.path}" data-type="${f.type}" data-sha="${f.sha || ''}" data-name="${f.name}">
       <div class="file-icon">${isDir ? SVG.folder : SVG.file}</div>
       <span class="file-name">${f.name}</span>
+      ${staged ? `<span class="stage-dot" title="Staged"></span>` : ''}
       ${!isDir && f.size ? `<span class="file-size">${formatSize(f.size)}</span>` : ''}
       <div class="file-check">${SVG.check}</div>
     </div>`;
@@ -562,7 +572,16 @@ $('btn-back-files').addEventListener('click', () => {
     state.currentPath = parts.join('/');
     loadFiles();
   } else {
-    showScreen('repos');
+    // Guard: warn if there are staged but uncommitted files
+    if (state.stagedFiles.size > 0) {
+      guardStagedBack(() => {
+        state.stagedFiles.clear();
+        updateStagedBadge();
+        showScreen('repos');
+      });
+    } else {
+      showScreen('repos');
+    }
   }
 });
 
@@ -1000,6 +1019,135 @@ async function doZipUpload() {
   }
 }
 
+// ── Staging Area ────────────────────────────────────────────────────────────
+
+// Update the staged-files badge in the Files topbar
+function updateStagedBadge() {
+  const count = state.stagedFiles.size;
+  const badge = $('staged-badge');
+  const btn = $('btn-commit-staged');
+  if (count > 0) {
+    badge.textContent = count;
+    badge.style.display = 'inline-flex';
+    btn.style.display = 'inline-flex';
+  } else {
+    badge.style.display = 'none';
+    btn.style.display = 'none';
+  }
+}
+
+// Stage current editor content (no GitHub push)
+function stageCurrentFile() {
+  const content = $('editor-textarea').value;
+  const contentB64 = btoa(unescape(encodeURIComponent(content)));
+  const file = state.editingFile;
+
+  // Replace if already staged (stage again = update)
+  state.stagedFiles.set(file.path, {
+    path: file.path,
+    sha: file.sha,
+    name: file.name,
+    content: contentB64,
+  });
+
+  // Update editor state so dirty flag resets
+  state.editorOriginal = content;
+  setEditorDirty(false);
+  updateStagedBadge();
+
+  toast(`"${file.name}" staged`, 'success');
+  // Return to file list so user can open the next file
+  showScreen('files');
+  renderFiles(); // refresh dots
+}
+
+// Guard: warn before leaving repo with uncommitted staged files
+function guardStagedBack(onDiscard) {
+  $('staged-back-count').textContent = state.stagedFiles.size;
+  state.pendingNavCallback = onDiscard;
+  overlayOpen('overlay-staged-back');
+}
+
+// Open the "Commit staged" dialog
+function openCommitStagedDialog() {
+  const count = state.stagedFiles.size;
+  if (count === 0) { toast('No staged files', 'error'); return; }
+  $('staged-commit-count').textContent = count;
+  $('staged-count-plural').style.display = count === 1 ? 'none' : '';
+
+  // Render file list preview inside the dialog
+  const ul = $('staged-commit-file-list');
+  ul.innerHTML = [...state.stagedFiles.values()].map(f =>
+    `<li class="staged-file-list-item">${f.name}</li>`
+  ).join('');
+
+  const defaultMsg = count === 1
+    ? `Update ${[...state.stagedFiles.values()][0].name}`
+    : `Update ${count} files`;
+  $('staged-commit-msg').value = defaultMsg;
+  overlayOpen('overlay-staged-commit');
+  setTimeout(() => $('staged-commit-msg').focus(), 300);
+}
+
+// Perform the batch commit of all staged files
+async function doCommitStaged() {
+  const msg = $('staged-commit-msg').value.trim() ||
+    `Update ${state.stagedFiles.size} files`;
+  overlayClose('overlay-staged-commit');
+
+  const files = [...state.stagedFiles.values()].map(f => ({
+    path: f.path,
+    content: f.content,
+    sha: f.sha,
+  }));
+
+  toast('Committing…');
+  try {
+    // Re-use the batch upload endpoint (it handles multi-file commits via blobs/trees)
+    await api('upload', {
+      repo: state.currentRepo,
+      branch: state.currentBranch,
+      files,
+      message: msg,
+    }, 'POST');
+
+    const count = state.stagedFiles.size;
+    state.stagedFiles.clear();
+    updateStagedBadge();
+    toast(`Committed ${count} file${count > 1 ? 's' : ''}`, 'success');
+    loadFiles(); // refresh + clear dots
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+// Wire up "Commit staged (N)" button in Files topbar
+$('btn-commit-staged').addEventListener('click', openCommitStagedDialog);
+
+// Staged-commit dialog buttons
+$('btn-staged-commit-cancel').addEventListener('click', () => overlayClose('overlay-staged-commit'));
+$('overlay-staged-commit').addEventListener('click', e => {
+  if (e.target === $('overlay-staged-commit')) overlayClose('overlay-staged-commit');
+});
+$('btn-staged-commit-confirm').addEventListener('click', doCommitStaged);
+$('staged-commit-msg').addEventListener('keydown', e => {
+  if (e.key === 'Enter') $('btn-staged-commit-confirm').click();
+});
+
+// Staged-back-guard dialog buttons
+$('btn-staged-back-discard').addEventListener('click', () => {
+  overlayClose('overlay-staged-back');
+  if (state.pendingNavCallback) { state.pendingNavCallback(); state.pendingNavCallback = null; }
+});
+$('btn-staged-back-commit').addEventListener('click', () => {
+  overlayClose('overlay-staged-back');
+  state.pendingNavCallback = null;
+  openCommitStagedDialog();
+});
+$('overlay-staged-back').addEventListener('click', e => {
+  if (e.target === $('overlay-staged-back')) overlayClose('overlay-staged-back');
+});
+
 // ── Editor ─────────────────────────────────────────────────────────────────
 
 // Insert dirty-dot span into editor topbar (once, next to title)
@@ -1077,6 +1225,12 @@ $('btn-unsaved-save').addEventListener('click', async () => {
   // pendingNavCallback will be invoked inside btn-commit-confirm after save
 });
 
+// "Stage" button — save to staging queue, no GitHub push
+$('btn-stage-file').addEventListener('click', () => {
+  stageCurrentFile();
+});
+
+// "Commit now" button — commit this single file immediately (existing flow)
 $('btn-save-file').addEventListener('click', () => {
   const defaultMsg = `Update ${state.editingFile.name}`;
   $('commit-msg-input').value = defaultMsg;

@@ -65,6 +65,10 @@
         </button>
         <div class="dropdown-menu" id="branch-dropdown"></div>
       </div>
+      <button class="staged-commit-btn" id="btn-commit-staged" style="display:none" aria-label="Commit staged files">
+        Commit staged
+        <span class="staged-badge" id="staged-badge" style="display:none"></span>
+      </button>
       <button class="icon-btn" id="btn-select-mode" title="Select" aria-label="Select files">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>
@@ -106,7 +110,10 @@
       </svg>
     </button>
     <span class="editor-title" id="editor-filename"></span>
-    <button class="btn btn-primary" id="btn-save-file" style="height:36px;padding:0 16px;font-size:14px">Save</button>
+    <div class="editor-action-btns">
+      <button class="btn btn-stage" id="btn-stage-file">Stage</button>
+      <button class="btn btn-primary" id="btn-save-file" style="height:36px;padding:0 16px;font-size:14px">Commit now</button>
+    </div>
   </div>
   <textarea id="editor-textarea" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
 </div>
@@ -408,6 +415,42 @@
     <div class="dialog-actions">
       <button class="btn btn-outline" id="btn-vis-cancel">Cancel</button>
       <button class="btn" id="btn-vis-confirm">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- Staged Commit Dialog -->
+<div class="overlay center" id="overlay-staged-commit">
+  <div class="dialog">
+    <div class="dialog-title">
+      Commit staged
+      <span class="dialog-staged-count" id="staged-commit-count">0</span>
+      file<span id="staged-count-plural">s</span>
+    </div>
+    <div class="dialog-body">
+      <ul id="staged-commit-file-list" class="staged-file-list"></ul>
+      <div class="commit-field-wrap" style="margin-top:12px">
+        <label class="field-label">Commit message</label>
+        <input type="text" id="staged-commit-msg" class="field" autocorrect="off" />
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn btn-outline" id="btn-staged-commit-cancel">Cancel</button>
+      <button class="btn btn-primary" id="btn-staged-commit-confirm">Commit</button>
+    </div>
+  </div>
+</div>
+
+<!-- Staged Back Guard Dialog (leaving repo with uncommitted staged files) -->
+<div class="overlay center" id="overlay-staged-back">
+  <div class="dialog">
+    <div class="dialog-title">Uncommitted staged changes</div>
+    <div class="dialog-body">
+      <p style="font-size:15px">You have <strong id="staged-back-count">0</strong> staged file(s) that haven't been committed yet. If you leave, they will be discarded.</p>
+    </div>
+    <div class="dialog-actions" style="flex-wrap:wrap;gap:8px">
+      <button class="btn btn-outline" id="btn-staged-back-discard">Discard &amp; Leave</button>
+      <button class="btn btn-primary" id="btn-staged-back-commit">Commit First</button>
     </div>
   </div>
 </div>

@@ -732,6 +732,132 @@ textarea.field { resize: vertical; line-height: 1.5; }
 /* ── Delete-repo confirm input highlight ────────────────────────────────── */
 #delete-repo-confirm-input.match { border-color: var(--danger); }
 
+/* ── Staging Area ─────────────────────────────────────────────────────────── */
+
+/* Orange dot on staged file items in the file list */
+.stage-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f5a623;
+  flex-shrink: 0;
+  margin-right: 2px;
+}
+
+/* Subtle tint on staged rows */
+.file-item.file-staged .file-name {
+  color: #b36900;
+}
+
+/* "Commit staged (N)" button in Files topbar */
+.staged-commit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid #f5a623;
+  border-radius: 16px;
+  background: #fff8ee;
+  font-size: 12px;
+  font-weight: 600;
+  color: #b36900;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.1s;
+  font-family: var(--font);
+}
+.staged-commit-btn:active { background: #fde8b0; }
+
+/* Badge (number) inside that button */
+.staged-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: #f5a623;
+  color: white;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 0 4px;
+}
+
+/* Editor: two-button row (Stage + Commit now) */
+.editor-action-btns {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-stage {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+  background: #fff8ee;
+  color: #b36900;
+  border: 1px solid #f5a623;
+  border-radius: var(--radius);
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.1s;
+  font-family: var(--font);
+  white-space: nowrap;
+}
+.btn-stage:active { background: #fde8b0; }
+
+/* Staged files list inside the commit dialog */
+.staged-file-list {
+  list-style: none;
+  margin: 0 0 4px;
+  padding: 0;
+  max-height: 150px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.staged-file-list-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+}
+.staged-file-list-item:last-child { border-bottom: none; }
+.staged-file-list-item::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f5a623;
+  flex-shrink: 0;
+}
+
+/* Badge count in dialog title */
+.dialog-staged-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  background: #f5a623;
+  color: white;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 0 5px;
+  margin: 0 2px;
+  vertical-align: middle;
+}
+
 /* ── Responsive ───────────────────────────────────────────────────────────── */
 @media (min-width: 600px) {
   .screen {
