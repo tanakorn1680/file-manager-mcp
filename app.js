@@ -856,6 +856,7 @@ $('btn-new-file-confirm').addEventListener('click', async () => {
     });
     updateStagedBadge();
     toast(`Staged new file "${name}" — press Commit All to apply`, 'success');
+    renderFiles();
     return;
   }
 
@@ -898,6 +899,7 @@ $('btn-new-folder-confirm').addEventListener('click', async () => {
     });
     updateStagedBadge();
     toast(`Staged new folder "${name}" — press Commit All to apply`, 'success');
+    renderFiles();
     return;
   }
 
@@ -1067,7 +1069,7 @@ async function doFilesUpload() {
     $('upload-progress-bar').style.width = '100%';
     updateStagedBadge();
     toast(`Staged ${total} file${total > 1 ? 's' : ''} — press Commit All to apply`, 'success');
-    setTimeout(() => { showScreen('files'); }, 1200);
+    setTimeout(() => { showScreen('files'); renderFiles(); }, 1200);
     return;
   }
 
@@ -1147,7 +1149,7 @@ async function doZipUpload() {
       $('upload-progress-bar').style.width = '100%';
       updateStagedBadge();
       toast(`Staged ${filePayloads.length} files from ZIP — press Commit All to apply`, 'success');
-      setTimeout(() => { showScreen('files'); }, 1200);
+      setTimeout(() => { showScreen('files'); renderFiles(); }, 1200);
       return;
     }
 
