@@ -786,8 +786,9 @@ async function doDelete(filesInfo) {
     });
     updateStagedBadge();
     const count = filesInfo.length;
-    toast(`Staged ${count} deletion${count > 1 ? 's' : ''} — press Commit All to apply`, 'success');
+    toast(`${count} file${count > 1 ? 's' : ''} staged for deletion`, 'success');
     exitSelectMode();
+    renderFiles(); // hide deleted files from list immediately
     return;
   }
 
