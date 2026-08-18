@@ -756,14 +756,33 @@ function confirmDelete(filesInfo) {
 
 async function doDelete(filesInfo) {
   overlayClose('overlay-confirm-delete');
-  toast('Deleting…');
 
+  // Stage Mode: queue deletions in memory — do NOT push to GitHub yet
+  if (state.editMode === 'stage') {
+    filesInfo.forEach(f => {
+      state.stagedFiles.set(f.path, {
+        path: f.path,
+        name: f.name,
+        sha: f.sha || null,
+        type: f.type,
+        action: 'delete', // mark as delete action
+        content: null,
+      });
+    });
+    updateStagedBadge();
+    const count = filesInfo.length;
+    toast(`Staged ${count} deletion${count > 1 ? 's' : ''} — press Commit All to apply`, 'success');
+    exitSelectMode();
+    return;
+  }
+
+  // Quick Edit: commit immediately
+  toast('Deleting…');
   try {
     const count = filesInfo.length;
     await api('delete', {
       repo: state.currentRepo,
       branch: state.currentBranch,
-      // Pass path, sha, type — server will expand folders recursively
       files: filesInfo.map(f => ({ path: f.path, sha: f.sha || null, type: f.type })),
       message: count === 1 ? `Delete ${filesInfo[0].name}` : `Delete ${count} items`,
     }, 'POST');
@@ -808,6 +827,23 @@ $('btn-new-file-confirm').addEventListener('click', async () => {
   if (!name) return;
   const path = state.currentPath ? `${state.currentPath}/${name}` : name;
   overlayClose('overlay-new-file');
+
+  // Stage Mode: queue new file in memory — do NOT push to GitHub yet
+  if (state.editMode === 'stage') {
+    state.stagedFiles.set(path, {
+      path,
+      name,
+      sha: null,
+      type: 'file',
+      action: 'create',
+      content: btoa(''),
+    });
+    updateStagedBadge();
+    toast(`Staged new file "${name}" — press Commit All to apply`, 'success');
+    return;
+  }
+
+  // Quick Edit: commit immediately
   try {
     toast('Creating…');
     await api('create', {
@@ -831,14 +867,31 @@ $('btn-new-folder-cancel').addEventListener('click', () => overlayClose('overlay
 $('btn-new-folder-confirm').addEventListener('click', async () => {
   const name = $('new-folder-input').value.trim();
   if (!name) return;
-  const path = state.currentPath ? `${state.currentPath}/${name}/.gitkeep` : `${name}/.gitkeep`;
+  const gitkeepPath = state.currentPath ? `${state.currentPath}/${name}/.gitkeep` : `${name}/.gitkeep`;
   overlayClose('overlay-new-folder');
+
+  // Stage Mode: queue new folder (.gitkeep) in memory — do NOT push to GitHub yet
+  if (state.editMode === 'stage') {
+    state.stagedFiles.set(gitkeepPath, {
+      path: gitkeepPath,
+      name: `${name}/.gitkeep`,
+      sha: null,
+      type: 'file',
+      action: 'create',
+      content: btoa(''),
+    });
+    updateStagedBadge();
+    toast(`Staged new folder "${name}" — press Commit All to apply`, 'success');
+    return;
+  }
+
+  // Quick Edit: commit immediately
   try {
     toast('Creating folder…');
     await api('create', {
       repo: state.currentRepo,
       branch: state.currentBranch,
-      path,
+      path: gitkeepPath,
       content: btoa(''),
       message: `Create folder ${name}`,
     }, 'POST');
@@ -967,25 +1020,48 @@ $('btn-do-upload').addEventListener('click', async () => {
 
 async function doFilesUpload() {
   const files = state.uploadFiles;
-  const commitMsg = $('upload-commit-msg').value || 'Upload files';
   const total = files.length;
   const filePayloads = [];
 
+  // Read all files into base64
   for (let i = 0; i < total; i++) {
     const f = files[i];
     $(`row-status-${i}`).textContent = 'Reading…';
     $(`row-status-${i}`).className = 'file-row-status uploading';
     const content = await fileToBase64(f);
     const targetPath = state.currentPath ? `${state.currentPath}/${f.name}` : f.name;
-    filePayloads.push({ path: targetPath, content });
+    filePayloads.push({ path: targetPath, name: f.name, content });
     $('upload-progress-bar').style.width = `${((i + 1) / total * 50)}%`;
   }
 
+  // Stage Mode: queue files in memory — do NOT push to GitHub yet
+  if (state.editMode === 'stage') {
+    filePayloads.forEach((fp, i) => {
+      state.stagedFiles.set(fp.path, {
+        path: fp.path,
+        name: fp.name,
+        sha: null,
+        type: 'file',
+        action: 'upload',
+        content: fp.content,
+      });
+      $(`row-status-${i}`).textContent = 'Staged';
+      $(`row-status-${i}`).className = 'file-row-status done';
+    });
+    $('upload-progress-bar').style.width = '100%';
+    updateStagedBadge();
+    toast(`Staged ${total} file${total > 1 ? 's' : ''} — press Commit All to apply`, 'success');
+    setTimeout(() => { showScreen('files'); }, 1200);
+    return;
+  }
+
+  // Quick Edit: commit immediately
+  const commitMsg = $('upload-commit-msg').value || 'Upload files';
   try {
     await api('upload', {
       repo: state.currentRepo,
       branch: state.currentBranch,
-      files: filePayloads,
+      files: filePayloads.map(fp => ({ path: fp.path, content: fp.content })),
       message: commitMsg,
     }, 'POST');
 
@@ -1008,7 +1084,6 @@ async function doFilesUpload() {
 
 async function doZipUpload() {
   const zipFile = state.uploadZip;
-  const commitMsg = $('upload-commit-msg').value || 'Upload ZIP contents';
 
   try {
     $('row-status-0').textContent = 'Extracting…';
@@ -1027,26 +1102,48 @@ async function doZipUpload() {
       const normalized = entry.name.replace(/\\/g, '/');
       if (normalized.includes('..') || normalized.startsWith('/')) continue;
 
-      // Strip common top-level directory if all files share it
       const content = await entry.async('base64');
       const targetPath = state.currentPath
         ? `${state.currentPath}/${normalized}`
         : normalized;
 
-      filePayloads.push({ path: targetPath, content });
+      filePayloads.push({ path: targetPath, name: normalized, content });
       processed++;
       $('upload-progress-bar').style.width = `${20 + (processed / entries.length * 40)}%`;
     }
 
     if (!filePayloads.length) { toast('ZIP contains no files', 'error'); return; }
 
+    // Stage Mode: queue files in memory — do NOT push to GitHub yet
+    if (state.editMode === 'stage') {
+      filePayloads.forEach(fp => {
+        state.stagedFiles.set(fp.path, {
+          path: fp.path,
+          name: fp.name,
+          sha: null,
+          type: 'file',
+          action: 'upload',
+          content: fp.content,
+        });
+      });
+      $('row-status-0').textContent = `${filePayloads.length} files staged`;
+      $('row-status-0').className = 'file-row-status done';
+      $('upload-progress-bar').style.width = '100%';
+      updateStagedBadge();
+      toast(`Staged ${filePayloads.length} files from ZIP — press Commit All to apply`, 'success');
+      setTimeout(() => { showScreen('files'); }, 1200);
+      return;
+    }
+
+    // Quick Edit: commit immediately
+    const commitMsg = $('upload-commit-msg').value || 'Upload ZIP contents';
     $('row-status-0').textContent = `Uploading ${filePayloads.length} files…`;
     $('upload-progress-bar').style.width = '65%';
 
     await api('upload', {
       repo: state.currentRepo,
       branch: state.currentBranch,
-      files: filePayloads,
+      files: filePayloads.map(fp => ({ path: fp.path, content: fp.content })),
       message: commitMsg,
     }, 'POST');
 
@@ -1100,6 +1197,7 @@ function stageCurrentFile() {
     sha: file.sha,
     name: file.name,
     content: contentB64,
+    action: 'edit',
   });
 
   setEditorDirty(false);
@@ -1125,15 +1223,33 @@ function openCommitStagedDialog() {
   $('staged-commit-count').textContent = count;
   $('staged-count-plural').style.display = count === 1 ? 'none' : '';
 
-  // Render file list preview inside the dialog
-  const ul = $('staged-commit-file-list');
-  ul.innerHTML = [...state.stagedFiles.values()].map(f =>
-    `<li class="staged-file-list-item">${f.name}</li>`
-  ).join('');
+  // Action label mapping
+  const actionLabel = { delete: 'Delete', create: 'New', upload: 'Upload', edit: 'Edit' };
 
-  const defaultMsg = count === 1
-    ? `Update ${[...state.stagedFiles.values()][0].name}`
-    : `Update ${count} files`;
+  // Render file list preview inside the dialog (with action type)
+  const ul = $('staged-commit-file-list');
+  ul.innerHTML = [...state.stagedFiles.values()].map(f => {
+    const label = actionLabel[f.action] || 'Edit';
+    return `<li class="staged-file-list-item"><span style="opacity:.6;font-size:.8em;margin-right:.4em">${label}</span>${f.name}</li>`;
+  }).join('');
+
+  // Build a meaningful default commit message
+  const allStaged = [...state.stagedFiles.values()];
+  let defaultMsg;
+  if (count === 1) {
+    const f = allStaged[0];
+    const verb = f.action === 'delete' ? 'Delete' : f.action === 'create' ? 'Create' : 'Update';
+    defaultMsg = `${verb} ${f.name}`;
+  } else {
+    const hasDelete = allStaged.some(f => f.action === 'delete');
+    const hasCreate = allStaged.some(f => f.action === 'create' || f.action === 'upload');
+    const hasEdit   = allStaged.some(f => !f.action || f.action === 'edit');
+    const parts = [];
+    if (hasCreate) parts.push('add');
+    if (hasEdit)   parts.push('update');
+    if (hasDelete) parts.push('delete');
+    defaultMsg = `${parts.join(', ')} ${count} files`;
+  }
   $('staged-commit-msg').value = defaultMsg;
   overlayOpen('overlay-staged-commit');
   setTimeout(() => $('staged-commit-msg').focus(), 300);
@@ -1145,27 +1261,42 @@ async function doCommitStaged() {
     `Update ${state.stagedFiles.size} files`;
   overlayClose('overlay-staged-commit');
 
-  const files = [...state.stagedFiles.values()].map(f => ({
-    path: f.path,
-    content: f.content,
-    sha: f.sha,
-  }));
+  const allStaged = [...state.stagedFiles.values()];
+
+  // Split by action type
+  const toDelete = allStaged.filter(f => f.action === 'delete');
+  const toUpsert = allStaged.filter(f => f.action !== 'delete'); // create, upload, edit (save)
 
   toast('Committing…');
   try {
-    // Re-use the batch upload endpoint (it handles multi-file commits via blobs/trees)
-    await api('upload', {
-      repo: state.currentRepo,
-      branch: state.currentBranch,
-      files,
-      message: msg,
-    }, 'POST');
+    // 1) Commit all upsert (create / upload / edit) in one batch
+    if (toUpsert.length > 0) {
+      await api('upload', {
+        repo: state.currentRepo,
+        branch: state.currentBranch,
+        files: toUpsert.map(f => ({ path: f.path, content: f.content, sha: f.sha })),
+        message: msg,
+      }, 'POST');
+    }
+
+    // 2) Commit all deletes in one batch
+    if (toDelete.length > 0) {
+      const deleteMsg = toUpsert.length > 0
+        ? msg  // same commit message if mixed
+        : msg;
+      await api('delete', {
+        repo: state.currentRepo,
+        branch: state.currentBranch,
+        files: toDelete.map(f => ({ path: f.path, sha: f.sha, type: f.type || 'file' })),
+        message: deleteMsg,
+      }, 'POST');
+    }
 
     const count = state.stagedFiles.size;
     state.stagedFiles.clear();
     updateStagedBadge();
-    toast(`Committed ${count} file${count > 1 ? 's' : ''}`, 'success');
-    loadFiles(); // refresh + clear dots
+    toast(`Committed ${count} change${count > 1 ? 's' : ''}`, 'success');
+    loadFiles();
   } catch (err) {
     toast(err.message, 'error');
   }
