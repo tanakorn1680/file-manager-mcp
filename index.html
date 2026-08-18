@@ -16,6 +16,11 @@
   <div class="topbar">
     <div class="topbar-title">GitHub File Manager</div>
     <div class="topbar-actions">
+      <button class="icon-btn" id="btn-create-repo" title="New repository" aria-label="New repository">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 5v14M5 12h14"/>
+        </svg>
+      </button>
       <button class="icon-btn" id="btn-refresh-repos" title="Refresh" aria-label="Refresh">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/>
@@ -290,6 +295,99 @@
     <div class="dialog-actions">
       <button class="btn btn-outline" id="btn-commit-cancel">Cancel</button>
       <button class="btn btn-primary" id="btn-commit-confirm">Commit</button>
+    </div>
+  </div>
+</div>
+
+<!-- Repo Action Sheet -->
+<div class="overlay" id="overlay-repo-action">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-title" id="repo-action-name">repo</div>
+    <div class="sheet-item" id="repo-action-open">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M5 12h14M12 5l7 7-7 7"/>
+      </svg>
+      Open
+    </div>
+    <div class="sheet-item" id="repo-action-visibility">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
+      </svg>
+      Change Visibility
+    </div>
+    <div class="sheet-sep"></div>
+    <div class="sheet-item danger" id="repo-action-delete">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6m3 0V4a1 1 0 011-1h4a1 1 0 011 1v2"/>
+      </svg>
+      Delete Repository
+    </div>
+    <div style="height: env(safe-area-inset-bottom, 8px)"></div>
+  </div>
+</div>
+
+<!-- Create Repo Dialog -->
+<div class="overlay center" id="overlay-create-repo">
+  <div class="dialog">
+    <div class="dialog-title">New Repository</div>
+    <div class="dialog-body">
+      <label class="field-label">Repository name <span style="color:var(--danger)">*</span></label>
+      <input type="text" id="create-repo-name" class="field" autocorrect="off" autocapitalize="off" placeholder="my-project" style="margin-bottom:14px" />
+      <label class="field-label">Description (optional)</label>
+      <input type="text" id="create-repo-desc" class="field" placeholder="Short description…" style="margin-bottom:14px" />
+      <div class="toggle-row">
+        <div class="toggle-info">
+          <span class="toggle-label">Private</span>
+          <span class="toggle-sub">Only you can see this repository</span>
+        </div>
+        <button class="toggle-btn" id="toggle-repo-private" aria-pressed="false">
+          <span class="toggle-knob"></span>
+        </button>
+      </div>
+      <div class="toggle-row" style="margin-top:10px">
+        <div class="toggle-info">
+          <span class="toggle-label">Initialize with README</span>
+          <span class="toggle-sub">Creates a default branch immediately</span>
+        </div>
+        <button class="toggle-btn" id="toggle-repo-init" aria-pressed="true">
+          <span class="toggle-knob"></span>
+        </button>
+      </div>
+    </div>
+    <div class="dialog-actions">
+      <button class="btn btn-outline" id="btn-create-repo-cancel">Cancel</button>
+      <button class="btn btn-primary" id="btn-create-repo-confirm">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Repo Confirm Dialog -->
+<div class="overlay center" id="overlay-delete-repo">
+  <div class="dialog">
+    <div class="dialog-title" style="color:var(--danger)">Delete Repository</div>
+    <div class="dialog-body">
+      <p style="font-size:15px;margin-bottom:12px">This will permanently delete <strong id="delete-repo-name-label"></strong> and all its contents. <strong>This cannot be undone.</strong></p>
+      <label class="field-label">Type the repository name to confirm</label>
+      <input type="text" id="delete-repo-confirm-input" class="field" autocorrect="off" autocapitalize="off" placeholder="" />
+    </div>
+    <div class="dialog-actions">
+      <button class="btn btn-outline" id="btn-delete-repo-cancel">Cancel</button>
+      <button class="btn btn-danger" id="btn-delete-repo-confirm" disabled>Delete</button>
+    </div>
+  </div>
+</div>
+
+<!-- Unsaved Changes Dialog -->
+<div class="overlay center" id="overlay-unsaved">
+  <div class="dialog">
+    <div class="dialog-title">Unsaved changes</div>
+    <div class="dialog-body">
+      <p style="font-size:15px">You have unsaved changes in <strong id="unsaved-file-name"></strong>. What would you like to do?</p>
+    </div>
+    <div class="dialog-actions" style="flex-wrap:wrap;gap:8px">
+      <button class="btn btn-outline" id="btn-unsaved-discard">Discard</button>
+      <button class="btn btn-primary" id="btn-unsaved-save">Save &amp; Continue</button>
     </div>
   </div>
 </div>

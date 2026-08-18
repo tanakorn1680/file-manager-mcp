@@ -16,7 +16,11 @@ const state = {
   uploadFiles: [],     // File[] for regular upload
   uploadZip: null,     // File for zip upload
   editingFile: null,   // { path, sha, name }
+  editorDirty: false,  // true when textarea has unsaved changes
+  editorOriginal: '',  // original content loaded from GitHub
   actionTarget: null,  // file item being actioned
+  repoActionTarget: null, // { name, branch, private } for repo action sheet
+  pendingNavCallback: null, // fn to call after unsaved-changes dialog resolves
 };
 
 // ── API ────────────────────────────────────────────────────────────────────
@@ -158,30 +162,37 @@ function renderRepos(repos) {
         </svg>
       </div>
       <div class="repo-info">
-        <div class="repo-name">${r.name}</div>
+        <div class="repo-name">${r.name.split('/')[1] || r.name}</div>
         ${r.description ? `<div class="repo-desc">${r.description}</div>` : ''}
       </div>
-      <span class="repo-badge ${r.private ? 'private' : 'public'} badge-tap"
-            data-repo="${r.name}" data-is-private="${r.private}"
-            title="Tap to change visibility">
+      <span class="repo-badge ${r.private ? 'private' : 'public'}">
         ${r.private ? 'Private' : 'Public'}
       </span>
+      <button class="repo-more-btn" data-repo="${r.name}" data-branch="${r.defaultBranch || 'main'}" data-private="${r.private}" aria-label="More options">
+        <svg viewBox="0 0 24 24" fill="currentColor">
+          <circle cx="12" cy="5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="19" r="1.5"/>
+        </svg>
+      </button>
     </div>
   `).join('');
 
   list.querySelectorAll('.repo-item').forEach(el => {
-    el.addEventListener('click', () => {
-      openRepo(el.dataset.name, el.dataset.branch);
-    });
+    el.addEventListener('click', () => openRepo(el.dataset.name, el.dataset.branch));
+    // Long-press → open repo action sheet
+    let pressTimer;
+    el.addEventListener('touchstart', () => {
+      pressTimer = setTimeout(() => openRepoAction(el.dataset.name, el.dataset.branch, el.dataset.private === 'true'), 500);
+    }, { passive: true });
+    el.addEventListener('touchend', () => clearTimeout(pressTimer), { passive: true });
+    el.addEventListener('touchmove', () => clearTimeout(pressTimer), { passive: true });
+    el.addEventListener('contextmenu', e => { e.preventDefault(); openRepoAction(el.dataset.name, el.dataset.branch, el.dataset.private === 'true'); });
   });
 
-  // Badge tap → open visibility confirm (stop propagation so row click doesn't fire)
-  list.querySelectorAll('.badge-tap').forEach(badge => {
-    badge.addEventListener('click', e => {
+  // Three-dot button → repo action sheet (stop propagation so row click doesn't fire)
+  list.querySelectorAll('.repo-more-btn').forEach(btn => {
+    btn.addEventListener('click', e => {
       e.stopPropagation();
-      const repo = badge.dataset.repo;
-      const isPrivate = badge.dataset.isPrivate === 'true';
-      confirmVisibility(repo, isPrivate);
+      openRepoAction(btn.dataset.repo, btn.dataset.branch, btn.dataset.private === 'true');
     });
   });
 }
@@ -214,6 +225,152 @@ async function doSetVisibility(repo, toPrivate) {
     toast(err.message, 'error');
   }
 }
+
+// ── Repo Action Sheet ──────────────────────────────────────────────────────
+function openRepoAction(name, branch, isPrivate) {
+  state.repoActionTarget = { name, branch, isPrivate };
+  $('repo-action-name').textContent = name.split('/')[1] || name;
+  overlayOpen('overlay-repo-action');
+}
+
+$('repo-action-open').addEventListener('click', () => {
+  overlayClose('overlay-repo-action');
+  const { name, branch } = state.repoActionTarget;
+  openRepo(name, branch);
+});
+
+$('repo-action-visibility').addEventListener('click', () => {
+  overlayClose('overlay-repo-action');
+  const { name, isPrivate } = state.repoActionTarget;
+  confirmVisibility(name, isPrivate);
+});
+
+$('repo-action-delete').addEventListener('click', () => {
+  overlayClose('overlay-repo-action');
+  openDeleteRepoDialog(state.repoActionTarget.name);
+});
+
+$('overlay-repo-action').addEventListener('click', e => {
+  if (e.target === $('overlay-repo-action')) overlayClose('overlay-repo-action');
+});
+
+// ── Create Repository ──────────────────────────────────────────────────────
+$('btn-create-repo').addEventListener('click', () => {
+  $('create-repo-name').value = '';
+  $('create-repo-desc').value = '';
+  $('toggle-repo-private').setAttribute('aria-pressed', 'false');
+  $('toggle-repo-init').setAttribute('aria-pressed', 'true');
+  // Remove any old hint
+  const oldHint = $('overlay-create-repo').querySelector('.field-hint');
+  if (oldHint) oldHint.remove();
+  overlayOpen('overlay-create-repo');
+  setTimeout(() => $('create-repo-name').focus(), 300);
+});
+
+// Toggle buttons inside create-repo dialog
+$('toggle-repo-private').addEventListener('click', () => {
+  const pressed = $('toggle-repo-private').getAttribute('aria-pressed') === 'true';
+  $('toggle-repo-private').setAttribute('aria-pressed', String(!pressed));
+});
+$('toggle-repo-init').addEventListener('click', () => {
+  const pressed = $('toggle-repo-init').getAttribute('aria-pressed') === 'true';
+  $('toggle-repo-init').setAttribute('aria-pressed', String(!pressed));
+});
+
+// Validate repo name while typing
+$('create-repo-name').addEventListener('input', () => {
+  const val = $('create-repo-name').value.trim();
+  let hint = $('overlay-create-repo').querySelector('.field-hint');
+  if (!hint) {
+    hint = document.createElement('p');
+    hint.className = 'field-hint';
+    $('create-repo-name').insertAdjacentElement('afterend', hint);
+  }
+  if (!val) { hint.textContent = ''; hint.className = 'field-hint'; return; }
+  if (/^[a-zA-Z0-9._-]+$/.test(val)) {
+    hint.textContent = '✓ Valid name';
+    hint.className = 'field-hint ok';
+  } else {
+    hint.textContent = 'Use letters, numbers, hyphens, underscores, or dots only.';
+    hint.className = 'field-hint error';
+  }
+});
+
+$('btn-create-repo-cancel').addEventListener('click', () => overlayClose('overlay-create-repo'));
+$('overlay-create-repo').addEventListener('click', e => {
+  if (e.target === $('overlay-create-repo')) overlayClose('overlay-create-repo');
+});
+
+$('btn-create-repo-confirm').addEventListener('click', async () => {
+  const name = $('create-repo-name').value.trim();
+  if (!name) { toast('Repository name is required', 'error'); return; }
+  if (!/^[a-zA-Z0-9._-]+$/.test(name)) { toast('Invalid repository name', 'error'); return; }
+
+  const description = $('create-repo-desc').value.trim();
+  const isPrivate = $('toggle-repo-private').getAttribute('aria-pressed') === 'true';
+  const autoInit = $('toggle-repo-init').getAttribute('aria-pressed') === 'true';
+
+  $('btn-create-repo-confirm').disabled = true;
+  overlayClose('overlay-create-repo');
+  toast('Creating repository…');
+
+  try {
+    const repo = await api('createRepo', { name, description, private: isPrivate, autoInit }, 'POST');
+    state.repos.unshift(repo);
+    renderRepos(state.repos);
+    toast(`Repository "${name}" created`, 'success');
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    $('btn-create-repo-confirm').disabled = false;
+  }
+});
+
+$('create-repo-name').addEventListener('keydown', e => { if (e.key === 'Enter') $('btn-create-repo-confirm').click(); });
+
+// ── Delete Repository ──────────────────────────────────────────────────────
+function openDeleteRepoDialog(fullName) {
+  const shortName = fullName.split('/')[1] || fullName;
+  $('delete-repo-name-label').textContent = `"${shortName}"`;
+  $('delete-repo-confirm-input').value = '';
+  $('delete-repo-confirm-input').placeholder = shortName;
+  $('delete-repo-confirm-input').classList.remove('match');
+  $('btn-delete-repo-confirm').disabled = true;
+  overlayOpen('overlay-delete-repo');
+  setTimeout(() => $('delete-repo-confirm-input').focus(), 300);
+  // Store target for confirm handler
+  $('btn-delete-repo-confirm').dataset.target = fullName;
+}
+
+$('delete-repo-confirm-input').addEventListener('input', () => {
+  const fullName = $('btn-delete-repo-confirm').dataset.target || '';
+  const shortName = fullName.split('/')[1] || fullName;
+  const val = $('delete-repo-confirm-input').value;
+  const match = val === shortName;
+  $('btn-delete-repo-confirm').disabled = !match;
+  $('delete-repo-confirm-input').classList.toggle('match', match);
+});
+
+$('btn-delete-repo-cancel').addEventListener('click', () => overlayClose('overlay-delete-repo'));
+$('overlay-delete-repo').addEventListener('click', e => {
+  if (e.target === $('overlay-delete-repo')) overlayClose('overlay-delete-repo');
+});
+
+$('btn-delete-repo-confirm').addEventListener('click', async () => {
+  const fullName = $('btn-delete-repo-confirm').dataset.target;
+  if (!fullName) return;
+  $('btn-delete-repo-confirm').disabled = true;
+  overlayClose('overlay-delete-repo');
+  toast('Deleting repository…');
+  try {
+    await api('deleteRepo', { repo: fullName }, 'POST');
+    state.repos = state.repos.filter(r => r.name !== fullName);
+    renderRepos(state.repos);
+    toast('Repository deleted', 'success');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+});
 
 $('btn-refresh-repos').addEventListener('click', loadRepos);
 
@@ -844,8 +1001,27 @@ async function doZipUpload() {
 }
 
 // ── Editor ─────────────────────────────────────────────────────────────────
+
+// Insert dirty-dot span into editor topbar (once, next to title)
+(function injectDirtyDot() {
+  const dot = document.createElement('span');
+  dot.className = 'editor-dirty-dot';
+  dot.id = 'editor-dirty-dot';
+  dot.title = 'Unsaved changes';
+  $('editor-filename').insertAdjacentElement('afterend', dot);
+})();
+
+function setEditorDirty(dirty) {
+  state.editorDirty = dirty;
+  const editorEl = $('screen-editor');
+  if (dirty) editorEl.classList.add('editor-dirty');
+  else editorEl.classList.remove('editor-dirty');
+}
+
 async function openEditor(file) {
   state.editingFile = file;
+  state.editorOriginal = '';
+  setEditorDirty(false);
   $('editor-filename').textContent = file.name;
   $('editor-textarea').value = 'Loading…';
   showScreen('editor');
@@ -853,36 +1029,82 @@ async function openEditor(file) {
   try {
     const data = await api('file', { repo: state.currentRepo, path: file.path, branch: state.currentBranch });
     state.editingFile.sha = data.sha;
+    state.editorOriginal = data.content;
     $('editor-textarea').value = data.content;
+    setEditorDirty(false);
   } catch (err) {
     $('editor-textarea').value = '';
     toast(err.message, 'error');
   }
 }
 
+// Track changes in textarea
+$('editor-textarea').addEventListener('input', () => {
+  const changed = $('editor-textarea').value !== state.editorOriginal;
+  setEditorDirty(changed);
+});
+
+// Guard: if dirty, show unsaved dialog; otherwise navigate directly
+function guardEditorBack(onContinue) {
+  if (!state.editorDirty) { onContinue(); return; }
+  $('unsaved-file-name').textContent = state.editingFile ? state.editingFile.name : 'this file';
+  state.pendingNavCallback = onContinue;
+  overlayOpen('overlay-unsaved');
+}
+
 $('btn-back-editor').addEventListener('click', () => {
-  showScreen('files');
+  guardEditorBack(() => {
+    setEditorDirty(false);
+    showScreen('files');
+  });
+});
+
+// Unsaved dialog — Discard
+$('btn-unsaved-discard').addEventListener('click', () => {
+  overlayClose('overlay-unsaved');
+  setEditorDirty(false);
+  if (state.pendingNavCallback) { state.pendingNavCallback(); state.pendingNavCallback = null; }
+});
+
+// Unsaved dialog — Save & Continue
+$('btn-unsaved-save').addEventListener('click', async () => {
+  overlayClose('overlay-unsaved');
+  const defaultMsg = `Update ${state.editingFile.name}`;
+  $('commit-msg-input').value = defaultMsg;
+  overlayOpen('overlay-commit');
+  // After commit resolves, call pending callback
+  setTimeout(() => $('commit-msg-input').focus(), 300);
+  // pendingNavCallback will be invoked inside btn-commit-confirm after save
 });
 
 $('btn-save-file').addEventListener('click', () => {
   const defaultMsg = `Update ${state.editingFile.name}`;
   $('commit-msg-input').value = defaultMsg;
+  state.pendingNavCallback = null; // normal save, no pending nav
   overlayOpen('overlay-commit');
   setTimeout(() => $('commit-msg-input').focus(), 300);
 });
 
-$('btn-commit-cancel').addEventListener('click', () => overlayClose('overlay-commit'));
+$('btn-commit-cancel').addEventListener('click', () => {
+  overlayClose('overlay-commit');
+  state.pendingNavCallback = null;
+});
 $('overlay-commit').addEventListener('click', e => {
-  if (e.target === $('overlay-commit')) overlayClose('overlay-commit');
+  if (e.target === $('overlay-commit')) {
+    overlayClose('overlay-commit');
+    state.pendingNavCallback = null;
+  }
 });
 
 $('btn-commit-confirm').addEventListener('click', async () => {
   const msg = $('commit-msg-input').value || `Update ${state.editingFile.name}`;
   overlayClose('overlay-commit');
   const content = btoa(unescape(encodeURIComponent($('editor-textarea').value)));
+  const pendingCb = state.pendingNavCallback;
+  state.pendingNavCallback = null;
   try {
     toast('Saving…');
-    const result = await api('save', {
+    await api('save', {
       repo: state.currentRepo,
       branch: state.currentBranch,
       path: state.editingFile.path,
@@ -894,7 +1116,13 @@ $('btn-commit-confirm').addEventListener('click', async () => {
     // Reload sha for next save
     const data = await api('file', { repo: state.currentRepo, path: state.editingFile.path, branch: state.currentBranch });
     state.editingFile.sha = data.sha;
-  } catch (err) { toast(err.message, 'error'); }
+    state.editorOriginal = $('editor-textarea').value;
+    setEditorDirty(false);
+    // If there was a pending navigation (Save & Continue from unsaved dialog), execute it
+    if (pendingCb) pendingCb();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
 });
 
 $('commit-msg-input').addEventListener('keydown', e => { if (e.key === 'Enter') $('btn-commit-confirm').click(); });

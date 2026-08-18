@@ -217,6 +217,36 @@ async function setVisibility(repo, isPrivate) {
   return { private: data.private, name: data.full_name };
 }
 
+async function createRepo(name, description, isPrivate, autoInit) {
+  if (!name || !/^[a-zA-Z0-9._-]+$/.test(name)) {
+    throw new Error('Invalid repository name. Use letters, numbers, hyphens, underscores, or dots.');
+  }
+  const data = await gh('/user/repos', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: name.trim(),
+      description: description ? description.trim() : '',
+      private: !!isPrivate,
+      auto_init: !!autoInit,
+    }),
+  });
+  return {
+    id: data.id,
+    name: data.full_name,
+    private: data.private,
+    description: data.description,
+    updatedAt: data.updated_at,
+    defaultBranch: data.default_branch,
+    htmlUrl: data.html_url,
+  };
+}
+
+async function deleteRepo(repo) {
+  // GitHub DELETE /repos/:owner/:repo returns 204 No Content
+  await gh(`/repos/${repo}`, { method: 'DELETE' });
+  return { deleted: true };
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -279,6 +309,16 @@ module.exports = async function handler(req, res) {
       case 'setVisibility': {
         const { repo, private: isPrivate } = req.body;
         return res.json({ ok: true, data: await setVisibility(repo, isPrivate) });
+      }
+
+      case 'createRepo': {
+        const { name, description, private: isPrivate, autoInit } = req.body;
+        return res.json({ ok: true, data: await createRepo(name, description, isPrivate, autoInit) });
+      }
+
+      case 'deleteRepo': {
+        const { repo } = req.body;
+        return res.json({ ok: true, data: await deleteRepo(repo) });
       }
 
       default:
