@@ -469,7 +469,22 @@ async function loadFiles() {
 
 function renderFiles() {
   const list = $('file-list');
-  if (!state.files.length) {
+
+  // Build display list: exclude delete-staged, include staged-new not yet on GitHub
+  const deletedPaths = new Set(
+    [...state.stagedFiles.values()]
+      .filter(sf => sf.action === 'delete')
+      .map(sf => sf.path)
+  );
+  const displayFiles = state.files.filter(f => !deletedPaths.has(f.path));
+  state.stagedFiles.forEach((sf, path) => {
+    if ((sf.action === 'create' || sf.action === 'upload') &&
+        !displayFiles.find(f => f.path === path)) {
+      displayFiles.push({ path, name: sf.name, type: 'file', sha: null, size: null });
+    }
+  });
+
+  if (!displayFiles.length) {
     list.innerHTML = `<div class="state-msg">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
         <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/>
@@ -479,7 +494,7 @@ function renderFiles() {
     return;
   }
 
-  list.innerHTML = state.files.map(f => {
+  list.innerHTML = displayFiles.map(f => {
     const isDir = f.type === 'dir';
     const sel = state.selected.has(f.path);
     const staged = state.stagedFiles.has(f.path);
