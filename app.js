@@ -74,10 +74,23 @@ async function api(action, params = {}, method = 'GET') {
 // own 'upload' call. For very large sets this means multiple commits
 // instead of one — that's the tradeoff for staying under the payload limit
 // reliably rather than failing outright.
+//
+// File-count cap, explained: the backend now inlines text files straight
+// into the tree-create call (no per-file request), but binary files
+// (images, executables, archives, fonts) still need an individual
+// POST /git/blobs each, done sequentially to stay under GitHub's secondary
+// rate limit. On Vercel Hobby, a serverless function is killed at 10
+// seconds — there is no way to know from here which files in a batch are
+// binary before the server decodes them, so the cap has to assume the
+// worst case (every file in the batch is binary) and still finish in time.
+// At roughly 400ms per sequential blob-create round trip, ~17 binary files
+// is the safe ceiling for a 10s budget; 20 leaves a little headroom removed
+// for the tree/commit/ref calls that always run. Text-heavy batches (most
+// real uploads) finish far faster than this cap implies, since text files
+// skip the per-file blob call entirely — this number only protects the
+// worst case, not the typical case.
 const UPLOAD_BATCH_MAX_BYTES = 3.5 * 1024 * 1024; // budget for base64 content
-const UPLOAD_BATCH_MAX_FILES = 200; // also cap count — 1000s of tiny files
-                                     // means many small GitHub blob calls
-                                     // server-side, its own source of timeouts
+const UPLOAD_BATCH_MAX_FILES = 20; // safe even if every file in the batch is binary
 
 // Split `items` (each with a base64 `content` field) into batches under the
 // byte/count budget. Pure — does no I/O, just groups an already-read list.

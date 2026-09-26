@@ -1,0 +1,399 @@
+// GitHub File Manager — Serverless Function (CommonJS)
+
+const GITHUB_API = 'https://api.github.com';
+
+function getToken() {
+  const token = process.env.GITHUB_TOKEN;
+  if (!token) throw new Error('GITHUB_TOKEN not configured');
+  return token;
+}
+
+async function gh(path, options = {}) {
+  const token = getToken();
+  const url = path.startsWith('http') ? path : `${GITHUB_API}${path}`;
+  const res = await fetch(url, {
+    ...options,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  });
+
+  if (!res.ok) {
+    let msg = `GitHub API error: ${res.status}`;
+    try { const j = await res.json(); msg = j.message || msg; } catch {}
+    const err = new Error(msg);
+    err.status = res.status;
+    throw err;
+  }
+
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
+}
+
+async function listRepos() {
+  const data = await gh('/user/repos?per_page=100&sort=updated&type=all');
+  return data.map(r => ({
+    id: r.id,
+    name: r.full_name,
+    private: r.private,
+    description: r.description,
+    updatedAt: r.updated_at,
+    defaultBranch: r.default_branch,
+  }));
+}
+
+async function getTree(repo, path, branch) {
+  const apiPath = path
+    ? `/repos/${repo}/contents/${path}?ref=${branch}`
+    : `/repos/${repo}/contents?ref=${branch}`;
+  const data = await gh(apiPath);
+  const items = Array.isArray(data) ? data : [data];
+  return items.map(i => ({
+    name: i.name,
+    path: i.path,
+    type: i.type,
+    size: i.size,
+    sha: i.sha,
+  })).sort((a, b) => {
+    if (a.type !== b.type) return a.type === 'dir' ? -1 : 1;
+    return a.name.localeCompare(b.name);
+  });
+}
+
+async function getFile(repo, path, branch) {
+  const data = await gh(`/repos/${repo}/contents/${path}?ref=${branch}`);
+  const content = Buffer.from(data.content.replace(/\n/g, ''), 'base64').toString('utf8');
+  return { content, sha: data.sha, size: data.size };
+}
+
+async function getBranches(repo) {
+  const data = await gh(`/repos/${repo}/branches?per_page=100`);
+  return data.map(b => b.name);
+}
+
+// The Git Trees API accepts file `content` directly on each tree entry —
+// GitHub creates the underlying blob itself server-side from that content
+// and uses its SHA for the entry ("Create a tree" in the GitHub REST API
+// docs: "Use either tree.sha or content... GitHub will write this blob out
+// and use that SHA for this entry"). That means most uploads never need a
+// separate POST /git/blobs per file, which is what used to blow through
+// GitHub's secondary rate limit (100 concurrent requests / ~80
+// content-creating requests per minute) on batches of 100+ files.
+//
+// BUT: the tree `content` field is UTF-8 text only — there is no base64
+// mode for it. Feeding it decoded bytes from a binary file (image, zip,
+// font, compiled asset, etc.) would either throw on invalid UTF-8 or,
+// worse, silently corrupt the file by lossily re-encoding it. So each
+// file's decoded bytes are checked: if they round-trip through UTF-8
+// without loss, it's safe to inline as `content`; otherwise it's treated
+// as binary and still goes through the classic POST /git/blobs +
+// base64 path — just for that file, not all of them.
+function isSafeUtf8Text(buf) {
+  // A NUL byte is a strong binary signal and never valid in normal text.
+  if (buf.includes(0)) return false;
+  // Decoding with the fatal flag throws on any byte sequence that isn't
+  // valid UTF-8, which is exactly the "would corrupt on round-trip" case.
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(buf);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function uploadFiles(repo, branch, files, message) {
+  const { commitSha, treeSha: baseTreeSha } = await getBranchTree(repo, branch);
+
+  const textEntries = [];
+  const binaryFiles = [];
+  for (const f of files) {
+    const buf = Buffer.from(f.content, 'base64');
+    if (isSafeUtf8Text(buf)) {
+      textEntries.push({ path: f.path, mode: '100644', type: 'blob', content: buf.toString('utf8') });
+    } else {
+      binaryFiles.push(f);
+    }
+  }
+
+  // Binary files still need individual blobs, but real-world uploads are
+  // mostly text (code, config, markup) with a minority of binary assets —
+  // so this list, and therefore the request count, is usually small. Kept
+  // sequential (not Promise.all) so a batch with an unusually high share
+  // of binary files still can't burst past GitHub's concurrent-request or
+  // per-minute content-creation caps.
+  const binaryEntries = [];
+  for (const f of binaryFiles) {
+    const blob = await gh(`/repos/${repo}/git/blobs`, {
+      method: 'POST',
+      body: JSON.stringify({ content: f.content, encoding: 'base64' }),
+    });
+    binaryEntries.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha });
+  }
+
+  const treeItems = [...textEntries, ...binaryEntries];
+
+  const tree = await gh(`/repos/${repo}/git/trees`, {
+    method: 'POST',
+    body: JSON.stringify({ base_tree: baseTreeSha, tree: treeItems }),
+  });
+
+  const commit = await gh(`/repos/${repo}/git/commits`, {
+    method: 'POST',
+    body: JSON.stringify({ message: message || 'Upload files', tree: tree.sha, parents: [commitSha] }),
+  });
+
+  await gh(`/repos/${repo}/git/refs/heads/${branch}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ sha: commit.sha }),
+  });
+
+  return { commitSha: commit.sha };
+}
+
+// Fetch the current commit + root tree SHA for a branch (shared helper)
+async function getBranchTree(repo, branch) {
+  const refData = await gh(`/repos/${repo}/git/ref/heads/${encodeURIComponent(branch)}`);
+  const commitSha = refData.object.sha;
+  const commitData = await gh(`/repos/${repo}/git/commits/${commitSha}`);
+  return { commitSha, treeSha: commitData.tree.sha };
+}
+
+// Recursively list ALL blobs inside a folder path using Contents API (no truncation risk).
+async function listFolderContents(repo, branch, folderPath) {
+  const blobs = [];
+  // Contents API returns array of {name, path, type, sha, size}
+  const items = await gh(`/repos/${repo}/contents/${folderPath}?ref=${encodeURIComponent(branch)}`);
+  const arr = Array.isArray(items) ? items : [items];
+
+  for (const item of arr) {
+    if (item.type === 'file') {
+      blobs.push({ path: item.path, sha: item.sha });
+    } else if (item.type === 'dir') {
+      // Recurse into subdirectory
+      const sub = await listFolderContents(repo, branch, item.path);
+      blobs.push(...sub);
+    }
+  }
+  return blobs;
+}
+
+// Expand folders into their constituent file blobs using Contents API.
+async function expandFolders(repo, branch, items) {
+  const filePaths = [];
+
+  for (const item of items) {
+    const isDir = item.type === 'dir' || item.type === 'tree';
+
+    if (isDir) {
+      const blobs = await listFolderContents(repo, branch, item.path);
+      filePaths.push(...blobs);
+    } else {
+      filePaths.push({ path: item.path, sha: item.sha });
+    }
+  }
+  return filePaths;
+}
+
+async function deleteFiles(repo, branch, files, message) {
+  // Get branch HEAD once
+  const { commitSha, treeSha } = await getBranchTree(repo, branch);
+
+  // Expand any folders into their constituent file blobs
+  const allFiles = await expandFolders(repo, branch, files);
+
+  if (!allFiles.length) throw new Error('No files found to delete');
+
+  // Build a tree that nulls every blob (deletion)
+  const treeItems = allFiles.map(f => ({ path: f.path, mode: '100644', type: 'blob', sha: null }));
+
+  const tree = await gh(`/repos/${repo}/git/trees`, {
+    method: 'POST',
+    body: JSON.stringify({ base_tree: treeSha, tree: treeItems }),
+  });
+
+  const defaultMsg = files.length === 1
+    ? `Delete ${files[0].path}`
+    : `Delete ${files.length} items`;
+
+  const commit = await gh(`/repos/${repo}/git/commits`, {
+    method: 'POST',
+    body: JSON.stringify({ message: message || defaultMsg, tree: tree.sha, parents: [commitSha] }),
+  });
+
+  await gh(`/repos/${repo}/git/refs/heads/${branch}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ sha: commit.sha }),
+  });
+
+  return { deleted: allFiles.length };
+}
+
+async function renameFile(repo, branch, oldPath, newPath) {
+  const old = await gh(`/repos/${repo}/contents/${oldPath}?ref=${branch}`);
+
+  await gh(`/repos/${repo}/contents/${newPath}`, {
+    method: 'PUT',
+    body: JSON.stringify({
+      message: `Rename ${oldPath} to ${newPath}`,
+      content: old.content.replace(/\n/g, ''),
+      branch,
+    }),
+  });
+
+  await gh(`/repos/${repo}/contents/${oldPath}`, {
+    method: 'DELETE',
+    body: JSON.stringify({ message: `Rename ${oldPath} to ${newPath}`, sha: old.sha, branch }),
+  });
+
+  return { renamed: true };
+}
+
+async function createFile(repo, branch, path, content, message) {
+  const b64 = content || Buffer.from('').toString('base64');
+  await gh(`/repos/${repo}/contents/${path}`, {
+    method: 'PUT',
+    body: JSON.stringify({ message: message || `Create ${path}`, content: b64, branch }),
+  });
+  return { created: true };
+}
+
+async function saveFile(repo, branch, path, content, sha, message) {
+  await gh(`/repos/${repo}/contents/${path}`, {
+    method: 'PUT',
+    body: JSON.stringify({ message: message || `Update ${path}`, content, sha, branch }),
+  });
+  return { saved: true };
+}
+
+async function downloadFiles(repo, branch, files) {
+  const results = await Promise.all(files.map(async f => {
+    const data = await gh(`/repos/${repo}/contents/${f.path}?ref=${branch}`);
+    return { path: f.path, content: data.content.replace(/\n/g, '') };
+  }));
+  return { files: results };
+}
+
+async function setVisibility(repo, isPrivate) {
+  const data = await gh(`/repos/${repo}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ private: isPrivate }),
+  });
+  return { private: data.private, name: data.full_name };
+}
+
+async function createRepo(name, description, isPrivate, autoInit) {
+  if (!name || !/^[a-zA-Z0-9._-]+$/.test(name)) {
+    throw new Error('Invalid repository name. Use letters, numbers, hyphens, underscores, or dots.');
+  }
+  const data = await gh('/user/repos', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: name.trim(),
+      description: description ? description.trim() : '',
+      private: !!isPrivate,
+      auto_init: !!autoInit,
+    }),
+  });
+  return {
+    id: data.id,
+    name: data.full_name,
+    private: data.private,
+    description: data.description,
+    updatedAt: data.updated_at,
+    defaultBranch: data.default_branch,
+    htmlUrl: data.html_url,
+  };
+}
+
+async function deleteRepo(repo) {
+  // GitHub DELETE /repos/:owner/:repo returns 204 No Content
+  await gh(`/repos/${repo}`, { method: 'DELETE' });
+  return { deleted: true };
+}
+
+module.exports = async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+
+  if (req.method === 'OPTIONS') return res.status(204).end();
+
+  try {
+    const action = req.method === 'GET' ? req.query.action : req.body?.action;
+
+    switch (action) {
+      case 'repos':
+        return res.json({ ok: true, data: await listRepos() });
+
+      case 'tree': {
+        const { repo, path = '', branch = 'main' } = req.query;
+        return res.json({ ok: true, data: await getTree(repo, path, branch) });
+      }
+
+      case 'file': {
+        const { repo, path, branch = 'main' } = req.query;
+        return res.json({ ok: true, data: await getFile(repo, path, branch) });
+      }
+
+      case 'branches': {
+        const { repo } = req.query;
+        return res.json({ ok: true, data: await getBranches(repo) });
+      }
+
+      case 'upload': {
+        const { repo, branch, files, message } = req.body;
+        return res.json({ ok: true, data: await uploadFiles(repo, branch, files, message) });
+      }
+
+      case 'delete': {
+        const { repo, branch, files, message } = req.body;
+        return res.json({ ok: true, data: await deleteFiles(repo, branch, files, message) });
+      }
+
+      case 'rename': {
+        const { repo, branch, oldPath, newPath } = req.body;
+        return res.json({ ok: true, data: await renameFile(repo, branch, oldPath, newPath) });
+      }
+
+      case 'create': {
+        const { repo, branch, path, content, message } = req.body;
+        return res.json({ ok: true, data: await createFile(repo, branch, path, content, message) });
+      }
+
+      case 'save': {
+        const { repo, branch, path, content, sha, message } = req.body;
+        return res.json({ ok: true, data: await saveFile(repo, branch, path, content, sha, message) });
+      }
+
+      case 'download': {
+        const { repo, branch, files } = req.body;
+        return res.json({ ok: true, data: await downloadFiles(repo, branch, files) });
+      }
+
+      case 'setVisibility': {
+        const { repo, private: isPrivate } = req.body;
+        return res.json({ ok: true, data: await setVisibility(repo, isPrivate) });
+      }
+
+      case 'createRepo': {
+        const { name, description, private: isPrivate, autoInit } = req.body;
+        return res.json({ ok: true, data: await createRepo(name, description, isPrivate, autoInit) });
+      }
+
+      case 'deleteRepo': {
+        const { repo } = req.body;
+        return res.json({ ok: true, data: await deleteRepo(repo) });
+      }
+
+      default:
+        return res.status(400).json({ ok: false, error: 'Unknown action' });
+    }
+  } catch (err) {
+    console.error('[github]', err);
+    return res.status(err.status || 500).json({ ok: false, error: err.message });
+  }
+};
