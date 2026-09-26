@@ -1299,13 +1299,56 @@ async function doZipUpload() {
     // LAST occurrence of each path (later entries overwrite earlier ones,
     // matching how a real filesystem extract would behave) and surface how
     // many were dropped so it's visible rather than a silent GitHub 422.
+    // Reject anything GitHub's Trees API calls a "malformed path
+    // component": any individual segment between slashes that is empty,
+    // or is exactly "." or "..", or a segment named ".git" (Git refuses
+    // paths that would write inside a nested .git directory), or any
+    // segment with leading/trailing whitespace or a trailing dot — Windows
+    // strips these silently but Git treats them as distinct/invalid, and
+    // ZIPs built on Windows routinely contain them without the creator
+    // noticing. A macOS-authored ZIP's "__MACOSX/" metadata entries and
+    // ".DS_Store" files are also skipped here — never something you want
+    // committed, and their odd encoding is a common source of this error.
+    function findMalformedSegment(targetPath) {
+      const segments = targetPath.split('/');
+      for (const seg of segments) {
+        if (seg === '' || seg === '.' || seg === '..') return seg === '' ? '(empty segment)' : seg;
+        if (seg === '.git') return seg;
+        if (seg !== seg.trim()) return seg;
+        if (seg.endsWith('.') ) return seg;
+      }
+      return null;
+    }
+
+    // Build the file list first (cheap — no content read yet), applying
+    // ZIP Slip protection so we know the real count up front for progress.
+    //
+    // Dedupe by target path: GitHub's Trees API rejects an entire batch
+    // with "tree.path contains a duplicate entry" if any two entries in
+    // the same call share a path. This can happen even from a normal ZIP
+    // — e.g. two paths that differ only by case ("F1/a.js" vs "f1/A.js"),
+    // since GitHub repos are effectively case-insensitive on most
+    // filesystems, or an archive tool that wrote the same entry twice.
+    // A single-top-level-folder ZIP rarely triggers this (all files share
+    // one prefix, so accidental collisions are less likely); a ZIP with
+    // several sibling folders and loose files raises the odds. We keep the
+    // LAST occurrence of each path (later entries overwrite earlier ones,
+    // matching how a real filesystem extract would behave) and surface how
+    // many were dropped so it's visible rather than a silent GitHub 422.
     const entries = Object.values(zip.files).filter(f => !f.dir);
     const byPath = new Map(); // targetPath (lowercased for the check) -> target
     let duplicateCount = 0;
+    let skippedMalformed = [];
     for (const entry of entries) {
       const normalized = entry.name.replace(/\\/g, '/');
       if (normalized.includes('..') || normalized.startsWith('/')) continue;
+      if (normalized === '.DS_Store' || normalized.startsWith('__MACOSX/') || normalized.includes('/.DS_Store')) continue;
       const targetPath = state.currentPath ? `${state.currentPath}/${normalized}` : normalized;
+      const badSegment = findMalformedSegment(targetPath);
+      if (badSegment !== null) {
+        skippedMalformed.push({ path: targetPath, reason: badSegment });
+        continue;
+      }
       const dedupeKey = targetPath.toLowerCase();
       if (byPath.has(dedupeKey)) duplicateCount++;
       byPath.set(dedupeKey, { entry, name: normalized, path: targetPath });
@@ -1315,6 +1358,12 @@ async function doZipUpload() {
     if (!targets.length) { toast('ZIP contains no files', 'error'); return; }
     if (duplicateCount > 0) {
       toast(`Skipped ${duplicateCount} duplicate path${duplicateCount > 1 ? 's' : ''} in ZIP (kept the last version of each)`, '', 4000);
+    }
+    if (skippedMalformed.length > 0) {
+      const preview = skippedMalformed.slice(0, 3).map(s => s.path).join(', ');
+      const more = skippedMalformed.length > 3 ? ` and ${skippedMalformed.length - 3} more` : '';
+      toast(`Skipped ${skippedMalformed.length} file(s) with invalid paths: ${preview}${more}`, '', 8000);
+      console.warn('[zip-upload] skipped malformed paths:', skippedMalformed);
     }
 
     const total = targets.length;
