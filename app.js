@@ -1286,16 +1286,36 @@ async function doZipUpload() {
 
     // Build the file list first (cheap — no content read yet), applying
     // ZIP Slip protection so we know the real count up front for progress.
+    //
+    // Dedupe by target path: GitHub's Trees API rejects an entire batch
+    // with "tree.path contains a duplicate entry" if any two entries in
+    // the same call share a path. This can happen even from a normal ZIP
+    // — e.g. two paths that differ only by case ("F1/a.js" vs "f1/A.js"),
+    // since GitHub repos are effectively case-insensitive on most
+    // filesystems, or an archive tool that wrote the same entry twice.
+    // A single-top-level-folder ZIP rarely triggers this (all files share
+    // one prefix, so accidental collisions are less likely); a ZIP with
+    // several sibling folders and loose files raises the odds. We keep the
+    // LAST occurrence of each path (later entries overwrite earlier ones,
+    // matching how a real filesystem extract would behave) and surface how
+    // many were dropped so it's visible rather than a silent GitHub 422.
     const entries = Object.values(zip.files).filter(f => !f.dir);
-    const targets = [];
+    const byPath = new Map(); // targetPath (lowercased for the check) -> target
+    let duplicateCount = 0;
     for (const entry of entries) {
       const normalized = entry.name.replace(/\\/g, '/');
       if (normalized.includes('..') || normalized.startsWith('/')) continue;
       const targetPath = state.currentPath ? `${state.currentPath}/${normalized}` : normalized;
-      targets.push({ entry, name: normalized, path: targetPath });
+      const dedupeKey = targetPath.toLowerCase();
+      if (byPath.has(dedupeKey)) duplicateCount++;
+      byPath.set(dedupeKey, { entry, name: normalized, path: targetPath });
     }
+    const targets = Array.from(byPath.values());
 
     if (!targets.length) { toast('ZIP contains no files', 'error'); return; }
+    if (duplicateCount > 0) {
+      toast(`Skipped ${duplicateCount} duplicate path${duplicateCount > 1 ? 's' : ''} in ZIP (kept the last version of each)`, '', 4000);
+    }
 
     const total = targets.length;
     const isStage = state.editMode === 'stage';
@@ -1361,7 +1381,10 @@ async function doZipUpload() {
   } catch (err) {
     statusEl.textContent = 'Failed';
     statusEl.className = 'file-row-status error';
-    toast(err.message, 'error');
+    // ZIP upload errors carry batch/file-range detail (see uploadInBatches)
+    // that's worth reading in full, unlike short generic toasts — give it
+    // more time on screen instead of the default 3s.
+    toast(err.message, 'error', 8000);
     $('btn-do-upload').disabled = false;
   }
 }

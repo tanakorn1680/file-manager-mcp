@@ -582,7 +582,9 @@ textarea.field { resize: vertical; line-height: 1.5; }
   opacity: 0;
   transition: opacity 0.2s, transform 0.2s;
   pointer-events: none;
-  white-space: nowrap;
+  white-space: pre-line;
+  line-height: 1.4;
+  width: max-content;
   max-width: calc(100vw - 32px);
 }
 #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
