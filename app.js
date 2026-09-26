@@ -94,6 +94,34 @@ const UPLOAD_BATCH_MAX_FILES = 20; // safe even if every file in the batch is bi
 
 // Split `items` (each with a base64 `content` field) into batches under the
 // byte/count budget. Pure — does no I/O, just groups an already-read list.
+// Reject path components GitHub's Git backend refuses to store, so a
+// single bad file fails loudly and by name at ZIP-read time instead of
+// silently killing an entire batch with a vague "malformed path
+// component" error from the API partway through an upload. Rules follow
+// Git's own cross-platform path protections (git core.protectNTFS /
+// core.protectHFS), which GitHub enforces server-side on every write:
+//   - any path component named exactly ".git" (case-insensitive) — reserved
+//   - a component ending in '.' or ' ' — invalid/reserved on Windows
+//   - illegal Windows filename characters anywhere in a component:
+//     : < > " | ? * and ASCII control characters
+//   - Windows reserved device names: CON, PRN, AUX, NUL, COM1-9, LPT1-9
+//   - a literal backslash — ambiguous with the path separator on Windows
+const WINDOWS_RESERVED_NAMES = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\.|$)/i;
+const WINDOWS_ILLEGAL_CHARS = /[:<>"|?*\x00-\x1f]/;
+
+function findInvalidPathComponent(path) {
+  if (path.includes('\\')) return path;
+  const parts = path.split('/').filter(Boolean);
+  for (const part of parts) {
+    if (/^\.git$/i.test(part)) return part;
+    const last = part[part.length - 1];
+    if (last === '.' || last === ' ') return part;
+    if (WINDOWS_ILLEGAL_CHARS.test(part)) return part;
+    if (WINDOWS_RESERVED_NAMES.test(part)) return part;
+  }
+  return null;
+}
+
 function splitIntoBatches(items) {
   const batches = [];
   let current = [];
@@ -1286,13 +1314,29 @@ async function doZipUpload() {
 
     // Build the file list first (cheap — no content read yet), applying
     // ZIP Slip protection so we know the real count up front for progress.
+    // Also reject paths GitHub's API will refuse (see
+    // findInvalidPathComponent) here, by name, rather than letting one bad
+    // entry buried in a 1000+ file ZIP kill an entire batch partway
+    // through with an opaque API error.
     const entries = Object.values(zip.files).filter(f => !f.dir);
     const targets = [];
+    const skipped = [];
     for (const entry of entries) {
       const normalized = entry.name.replace(/\\/g, '/');
       if (normalized.includes('..') || normalized.startsWith('/')) continue;
       const targetPath = state.currentPath ? `${state.currentPath}/${normalized}` : normalized;
+      const badPart = findInvalidPathComponent(targetPath);
+      if (badPart) {
+        skipped.push({ path: targetPath, reason: badPart });
+        continue;
+      }
       targets.push({ entry, name: normalized, path: targetPath });
+    }
+
+    if (skipped.length) {
+      const preview = skipped.slice(0, 5).map(s => `${s.path} (bad component: "${s.reason}")`).join('; ');
+      const more = skipped.length > 5 ? ` and ${skipped.length - 5} more` : '';
+      toast(`Skipped ${skipped.length} file(s) with paths GitHub can't store: ${preview}${more}`, 'error');
     }
 
     if (!targets.length) { toast('ZIP contains no files', 'error'); return; }
