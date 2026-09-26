@@ -30,24 +30,103 @@ const state = {
 const API = '/api/github';
 
 async function api(action, params = {}, method = 'GET') {
-  try {
-    let res;
-    if (method === 'GET') {
-      const q = new URLSearchParams({ action, ...params });
-      res = await fetch(`${API}?${q}`);
-    } else {
-      res = await fetch(API, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, ...params }),
-      });
-    }
-    const data = await res.json();
-    if (!data.ok) throw new Error(data.error || 'Unknown error');
-    return data.data;
-  } catch (err) {
-    throw err;
+  let res;
+  if (method === 'GET') {
+    const q = new URLSearchParams({ action, ...params });
+    res = await fetch(`${API}?${q}`);
+  } else {
+    res = await fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, ...params }),
+    });
   }
+
+  // Vercel rejects an oversized request body (>4.5MB) before it ever
+  // reaches our handler, returning a plain-text/HTML 413 rather than the
+  // { ok, error } JSON our own code returns. Without this check that shows
+  // up to the user as a cryptic "Unexpected token < in JSON" — surface the
+  // real cause instead. This is the specific failure this app hits when a
+  // single upload/upload-batch payload is too large.
+  if (res.status === 413) {
+    throw new Error('This batch is too large for a single request (over the 4.5MB server limit). Try again with fewer or smaller files per upload.');
+  }
+
+  let data;
+  try {
+    data = await res.json();
+  } catch (parseErr) {
+    throw new Error(`Server returned an unexpected response (HTTP ${res.status}). It may be temporarily unavailable — please try again.`);
+  }
+
+  if (!data.ok) throw new Error(data.error || 'Unknown error');
+  return data.data;
+}
+
+// ── Batch upload helper ───────────────────────────────────────────────────
+// Vercel serverless functions hard-cap the request body at 4.5MB — this is
+// not configurable on any plan. Base64 inflates raw bytes by ~1.37x, and
+// each entry also carries JSON overhead (path string, braces, escaping).
+// So any "upload" call with an unbounded file list can fail outright on
+// large ZIPs or large batches of files (100MB+, 1000+ files). This helper
+// splits an already-in-memory list of {content: base64, ...} items into
+// batches that stay well under the ceiling, and commits each batch as its
+// own 'upload' call. For very large sets this means multiple commits
+// instead of one — that's the tradeoff for staying under the payload limit
+// reliably rather than failing outright.
+const UPLOAD_BATCH_MAX_BYTES = 3.5 * 1024 * 1024; // budget for base64 content
+const UPLOAD_BATCH_MAX_FILES = 200; // also cap count — 1000s of tiny files
+                                     // means many small GitHub blob calls
+                                     // server-side, its own source of timeouts
+
+// Split `items` (each with a base64 `content` field) into batches under the
+// byte/count budget. Pure — does no I/O, just groups an already-read list.
+function splitIntoBatches(items) {
+  const batches = [];
+  let current = [];
+  let currentBytes = 0;
+
+  for (const item of items) {
+    const size = item.content ? item.content.length : 0;
+    const wouldOverflow = current.length > 0 &&
+      (currentBytes + size > UPLOAD_BATCH_MAX_BYTES || current.length >= UPLOAD_BATCH_MAX_FILES);
+    if (wouldOverflow) {
+      batches.push(current);
+      current = [];
+      currentBytes = 0;
+    }
+    current.push(item);
+    currentBytes += size;
+  }
+  if (current.length) batches.push(current);
+  return batches;
+}
+
+// Commit a list of {path, content, sha?} items via one or more 'upload'
+// calls, batched under the payload limit. Calls onProgress(doneCount,
+// totalCount, batchNum, batchCount) after each batch lands.
+async function uploadInBatches({ repo, branch, items, message, onProgress }) {
+  const batches = splitIntoBatches(items);
+  const batchCount = batches.length;
+  let done = 0;
+
+  for (let b = 0; b < batchCount; b++) {
+    const batch = batches[b];
+    const label = batchCount > 1 ? `${message} (batch ${b + 1}/${batchCount})` : message;
+    try {
+      await api('upload', {
+        repo, branch,
+        files: batch.map(f => ({ path: f.path, content: f.content, sha: f.sha })),
+        message: label,
+      }, 'POST');
+    } catch (err) {
+      throw new Error(`Batch ${b + 1}/${batchCount} (files ${done + 1}-${done + batch.length} of ${items.length}) failed: ${err.message}`);
+    }
+    done += batch.length;
+    if (onProgress) onProgress(done, items.length, b + 1, batchCount);
+  }
+
+  return { committed: done, batchCount };
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -1007,14 +1086,41 @@ function handleDroppedFiles(fileList) {
   }
 }
 
+// File names can contain characters like < > & (common from exports/
+// downloads on some systems); these must be escaped before going into
+// innerHTML or a crafted file name could inject markup/scripts.
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str;
+  return div.innerHTML;
+}
+
+// Rendering one DOM row per file is fine for normal selections, but with
+// 1000+ files (a large batch or a ZIP's contents shown flat) building that
+// many nodes up front can noticeably stall the page. Above this count, show
+// a summary instead of per-file rows — per-file status still isn't needed
+// for the upload logic itself, only for user feedback.
+const UPLOAD_LIST_ROW_CAP = 300;
+
 function renderUploadList(files) {
   const ul = $('upload-file-list');
-  ul.innerHTML = files.map((f, i) => `
-    <div class="file-row" id="file-row-${i}">
-      <span class="file-row-name">${f.name}</span>
-      <span class="file-row-status" id="row-status-${i}">${formatSize(f.size)}</span>
-    </div>
-  `).join('');
+
+  if (files.length > UPLOAD_LIST_ROW_CAP) {
+    const totalSize = files.reduce((sum, f) => sum + (f.size || 0), 0);
+    ul.innerHTML = `
+      <div class="file-row" id="file-row-0">
+        <span class="file-row-name">${files.length} files selected</span>
+        <span class="file-row-status" id="row-status-0">${formatSize(totalSize)}</span>
+      </div>
+    `;
+  } else {
+    ul.innerHTML = files.map((f, i) => `
+      <div class="file-row" id="file-row-${i}">
+        <span class="file-row-name">${escapeHtml(f.name)}</span>
+        <span class="file-row-status" id="row-status-${i}">${formatSize(f.size)}</span>
+      </div>
+    `).join('');
+  }
   ul.style.display = 'block';
   $('upload-commit-wrap').style.display = 'block';
   $('upload-actions').style.display = 'block';
@@ -1039,62 +1145,112 @@ $('btn-do-upload').addEventListener('click', async () => {
 async function doFilesUpload() {
   const files = state.uploadFiles;
   const total = files.length;
-  const filePayloads = [];
-
-  // Read all files into base64
-  for (let i = 0; i < total; i++) {
-    const f = files[i];
-    $(`row-status-${i}`).textContent = 'Reading…';
-    $(`row-status-${i}`).className = 'file-row-status uploading';
-    const content = await fileToBase64(f);
-    const targetPath = state.currentPath ? `${state.currentPath}/${f.name}` : f.name;
-    filePayloads.push({ path: targetPath, name: f.name, content });
-    $('upload-progress-bar').style.width = `${((i + 1) / total * 50)}%`;
-  }
-
-  // Stage Mode: queue files in memory — do NOT push to GitHub yet
-  if (state.editMode === 'stage') {
-    filePayloads.forEach((fp, i) => {
-      state.stagedFiles.set(fp.path, {
-        path: fp.path,
-        name: fp.name,
-        sha: null,
-        type: 'file',
-        action: 'upload',
-        content: fp.content,
-      });
-      $(`row-status-${i}`).textContent = 'Staged';
-      $(`row-status-${i}`).className = 'file-row-status done';
-    });
-    $('upload-progress-bar').style.width = '100%';
-    updateStagedBadge();
-    toast(`Staged ${total} file${total > 1 ? 's' : ''} — press Commit All to apply`, 'success');
-    setTimeout(() => { showScreen('files'); renderFiles(); }, 1200);
-    return;
-  }
-
-  // Quick Edit: commit immediately
+  const isStage = state.editMode === 'stage';
   const commitMsg = $('upload-commit-msg').value || 'Upload files';
-  try {
-    await api('upload', {
-      repo: state.currentRepo,
-      branch: state.currentBranch,
-      files: filePayloads.map(fp => ({ path: fp.path, content: fp.content })),
-      message: commitMsg,
-    }, 'POST');
 
-    files.forEach((_, i) => {
-      $(`row-status-${i}`).textContent = '✓';
-      $(`row-status-${i}`).className = 'file-row-status done';
-    });
+  // renderUploadList collapses large selections to a single summary row
+  // (see UPLOAD_LIST_ROW_CAP) instead of one row per file, so update that
+  // one row's status rather than reaching for per-file rows that don't
+  // exist in the DOM.
+  const summaryMode = total > UPLOAD_LIST_ROW_CAP;
+  const statusEl = (idx) => summaryMode ? $('row-status-0') : $(`row-status-${idx}`);
+
+  // Same constraint as ZIP uploads: Vercel functions hard-cap the request
+  // body at 4.5MB (not configurable), so read in bounded chunks and commit
+  // via uploadInBatches instead of loading every file into memory and
+  // sending one giant POST.
+  const READ_CHUNK_SIZE = 200;
+  let i = 0;
+
+  try {
+    while (i < total) {
+      const chunkEnd = Math.min(i + READ_CHUNK_SIZE, total);
+      const chunkItems = []; // { path, name, content, rowIndex }
+
+      for (; i < chunkEnd; i++) {
+        const f = files[i];
+        const el = statusEl(i);
+        el.textContent = summaryMode ? `Reading ${i + 1}/${total}…` : 'Reading…';
+        el.className = 'file-row-status uploading';
+        const content = await fileToBase64(f);
+        const targetPath = state.currentPath ? `${state.currentPath}/${f.name}` : f.name;
+        chunkItems.push({ path: targetPath, name: f.name, content, rowIndex: i });
+      }
+
+      $('upload-progress-bar').style.width = `${(i / total * 50)}%`;
+
+      if (isStage) {
+        // Stage Mode: queue files in memory — do NOT push to GitHub yet
+        chunkItems.forEach(fp => {
+          state.stagedFiles.set(fp.path, {
+            path: fp.path, name: fp.name, sha: null,
+            type: 'file', action: 'upload', content: fp.content,
+          });
+          if (!summaryMode) {
+            const el = statusEl(fp.rowIndex);
+            el.textContent = 'Staged';
+            el.className = 'file-row-status done';
+          }
+        });
+        if (summaryMode) {
+          const el = statusEl(0);
+          el.textContent = `${i}/${total} staged`;
+          el.className = 'file-row-status uploading';
+        }
+        $('upload-progress-bar').style.width = `${50 + (i / total * 50)}%`;
+      } else {
+        try {
+          await uploadInBatches({
+            repo: state.currentRepo,
+            branch: state.currentBranch,
+            items: chunkItems,
+            message: commitMsg,
+            onProgress: (done) => {
+              const overall = (i - chunkItems.length) + done;
+              $('upload-progress-bar').style.width = `${50 + (overall / total * 50)}%`;
+              if (summaryMode) {
+                const el = statusEl(0);
+                el.textContent = `${overall}/${total} uploaded…`;
+                el.className = 'file-row-status uploading';
+              }
+            },
+          });
+        } catch (err) {
+          chunkItems.forEach(fp => {
+            const el = statusEl(fp.rowIndex);
+            el.textContent = 'Failed';
+            el.className = 'file-row-status error';
+          });
+          throw err;
+        }
+        if (!summaryMode) {
+          chunkItems.forEach(fp => {
+            const el = statusEl(fp.rowIndex);
+            el.textContent = '✓';
+            el.className = 'file-row-status done';
+          });
+        }
+      }
+    }
+
     $('upload-progress-bar').style.width = '100%';
-    toast(`${total} file${total > 1 ? 's' : ''} uploaded`, 'success');
-    setTimeout(() => { showScreen('files'); loadFiles(); }, 1200);
+    if (isStage) {
+      updateStagedBadge();
+      toast(`Staged ${total} file${total > 1 ? 's' : ''} — press Commit All to apply`, 'success');
+      setTimeout(() => { showScreen('files'); renderFiles(); }, 1200);
+    } else {
+      toast(`${total} file${total > 1 ? 's' : ''} uploaded`, 'success');
+      setTimeout(() => { showScreen('files'); loadFiles(); }, 1200);
+    }
   } catch (err) {
-    files.forEach((_, i) => {
-      $(`row-status-${i}`).textContent = 'Failed';
-      $(`row-status-${i}`).className = 'file-row-status error';
-    });
+    // Mark any not-yet-attempted rows as failed too, so the UI doesn't
+    // leave them stuck on a stale "Reading…"/queued state.
+    if (!summaryMode) {
+      for (let j = i; j < total; j++) {
+        const el = $(`row-status-${j}`);
+        if (el) { el.textContent = 'Failed'; el.className = 'file-row-status error'; }
+      }
+    }
     toast(err.message, 'error');
     $('btn-do-upload').disabled = false;
   }
@@ -1102,81 +1258,96 @@ async function doFilesUpload() {
 
 async function doZipUpload() {
   const zipFile = state.uploadZip;
+  const statusEl = $('row-status-0');
 
   try {
-    $('row-status-0').textContent = 'Extracting…';
-    $('row-status-0').className = 'file-row-status uploading';
-    $('upload-progress-bar').style.width = '20%';
+    statusEl.textContent = 'Reading ZIP…';
+    statusEl.className = 'file-row-status uploading';
+    $('upload-progress-bar').style.width = '5%';
 
     // Read as ArrayBuffer for maximum JSZip compatibility
     const zipBuffer = await zipFile.arrayBuffer();
     const zip = await JSZip.loadAsync(zipBuffer).catch(err => {
       throw new Error('Cannot read ZIP file. Please make sure it is a standard ZIP (not RAR, 7z, or password-protected).');
     });
-    const filePayloads = [];
 
-    // Extract with ZIP Slip protection
+    // Build the file list first (cheap — no content read yet), applying
+    // ZIP Slip protection so we know the real count up front for progress.
     const entries = Object.values(zip.files).filter(f => !f.dir);
-    let processed = 0;
-
+    const targets = [];
     for (const entry of entries) {
-      // ZIP Slip protection: reject any path with ..
       const normalized = entry.name.replace(/\\/g, '/');
       if (normalized.includes('..') || normalized.startsWith('/')) continue;
-
-      const content = await entry.async('base64');
-      const targetPath = state.currentPath
-        ? `${state.currentPath}/${normalized}`
-        : normalized;
-
-      filePayloads.push({ path: targetPath, name: normalized, content });
-      processed++;
-      $('upload-progress-bar').style.width = `${20 + (processed / entries.length * 40)}%`;
+      const targetPath = state.currentPath ? `${state.currentPath}/${normalized}` : normalized;
+      targets.push({ entry, name: normalized, path: targetPath });
     }
 
-    if (!filePayloads.length) { toast('ZIP contains no files', 'error'); return; }
+    if (!targets.length) { toast('ZIP contains no files', 'error'); return; }
 
-    // Stage Mode: queue files in memory — do NOT push to GitHub yet
-    if (state.editMode === 'stage') {
-      filePayloads.forEach(fp => {
-        state.stagedFiles.set(fp.path, {
-          path: fp.path,
-          name: fp.name,
-          sha: null,
-          type: 'file',
-          action: 'upload',
-          content: fp.content,
-        });
-      });
-      $('row-status-0').textContent = `${filePayloads.length} files staged`;
-      $('row-status-0').className = 'file-row-status done';
-      $('upload-progress-bar').style.width = '100%';
-      updateStagedBadge();
-      toast(`Staged ${filePayloads.length} files from ZIP — press Commit All to apply`, 'success');
-      setTimeout(() => { showScreen('files'); renderFiles(); }, 1200);
-      return;
-    }
-
-    // Quick Edit: commit immediately
+    const total = targets.length;
+    const isStage = state.editMode === 'stage';
     const commitMsg = $('upload-commit-msg').value || 'Upload ZIP contents';
-    $('row-status-0').textContent = `Uploading ${filePayloads.length} files…`;
-    $('upload-progress-bar').style.width = '65%';
 
-    await api('upload', {
-      repo: state.currentRepo,
-      branch: state.currentBranch,
-      files: filePayloads.map(fp => ({ path: fp.path, content: fp.content })),
-      message: commitMsg,
-    }, 'POST');
+    // Extract in bounded chunks so we never hold every file's base64
+    // content in memory at once — matters at 1000+ files. Each chunk is
+    // then either staged locally or committed via uploadInBatches (which
+    // applies its own byte/count ceiling — chunk size here just bounds
+    // memory; the shared helper is what guarantees payload safety).
+    const READ_CHUNK_SIZE = 200;
+    let read = 0;
 
-    $('row-status-0').textContent = `✓ ${filePayloads.length} files`;
-    $('row-status-0').className = 'file-row-status done';
+    while (read < targets.length) {
+      const chunk = targets.slice(read, read + READ_CHUNK_SIZE);
+      const chunkItems = [];
+      for (const t of chunk) {
+        const content = await t.entry.async('base64');
+        chunkItems.push({ path: t.path, name: t.name, content });
+        read++;
+        $('upload-progress-bar').style.width = `${5 + (read / total) * 40}%`;
+      }
+
+      if (isStage) {
+        // Stage Mode: queue files in memory — do NOT push to GitHub yet.
+        chunkItems.forEach(f => {
+          state.stagedFiles.set(f.path, {
+            path: f.path, name: f.name, sha: null,
+            type: 'file', action: 'upload', content: f.content,
+          });
+        });
+        statusEl.textContent = `${read}/${total} staged`;
+        statusEl.className = 'file-row-status uploading';
+      } else {
+        statusEl.textContent = `Uploading ${read}/${total}…`;
+        statusEl.className = 'file-row-status uploading';
+        await uploadInBatches({
+          repo: state.currentRepo,
+          branch: state.currentBranch,
+          items: chunkItems,
+          message: commitMsg,
+          onProgress: () => {
+            $('upload-progress-bar').style.width = `${45 + (read / total) * 50}%`;
+          },
+        });
+      }
+    }
+
     $('upload-progress-bar').style.width = '100%';
-    toast(`Uploaded ${filePayloads.length} files from ZIP`, 'success');
-    setTimeout(() => { showScreen('files'); loadFiles(); }, 1200);
+
+    if (isStage) {
+      statusEl.textContent = `${total} files staged`;
+      statusEl.className = 'file-row-status done';
+      updateStagedBadge();
+      toast(`Staged ${total} files from ZIP — press Commit All to apply`, 'success');
+      setTimeout(() => { showScreen('files'); renderFiles(); }, 1200);
+    } else {
+      statusEl.textContent = `✓ ${total} files`;
+      statusEl.className = 'file-row-status done';
+      toast(`Uploaded ${total} files from ZIP`, 'success');
+      setTimeout(() => { showScreen('files'); loadFiles(); }, 1200);
+    }
   } catch (err) {
-    $('row-status-0').textContent = 'Failed';
-    $('row-status-0').className = 'file-row-status error';
+    statusEl.textContent = 'Failed';
+    statusEl.className = 'file-row-status error';
     toast(err.message, 'error');
     $('btn-do-upload').disabled = false;
   }
@@ -1291,14 +1462,17 @@ async function doCommitStaged() {
 
   toast('Committing…');
   try {
-    // 1) Commit all upsert (create / upload / edit) in one batch
+    // 1) Commit all upsert (create / upload / edit), batched under the
+    // Vercel 4.5MB body limit — a large staged set (e.g. from a big ZIP)
+    // can easily exceed that in one shot, so this may produce several
+    // commits rather than one.
     if (toUpsert.length > 0) {
-      await api('upload', {
+      await uploadInBatches({
         repo: state.currentRepo,
         branch: state.currentBranch,
-        files: toUpsert.map(f => ({ path: f.path, content: f.content, sha: f.sha })),
+        items: toUpsert,
         message: msg,
-      }, 'POST');
+      });
     }
 
     // 2) Commit all deletes in one batch
