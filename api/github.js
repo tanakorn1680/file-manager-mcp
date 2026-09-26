@@ -75,36 +75,66 @@ async function getBranches(repo) {
   return data.map(b => b.name);
 }
 
-// Create blobs with bounded concurrency to avoid GitHub's secondary rate limit
-// (max 100 concurrent requests; max 80 content-creating requests/minute).
-// A small pool keeps us well under both.
-const BLOB_CONCURRENCY = 5;
-
-async function createBlobsInPool(repo, files) {
-  const results = new Array(files.length);
-  let nextIndex = 0;
-
-  async function worker() {
-    while (nextIndex < files.length) {
-      const i = nextIndex++;
-      const f = files[i];
-      const blob = await gh(`/repos/${repo}/git/blobs`, {
-        method: 'POST',
-        body: JSON.stringify({ content: f.content, encoding: 'base64' }),
-      });
-      results[i] = { path: f.path, mode: '100644', type: 'blob', sha: blob.sha };
-    }
+// The Git Trees API accepts file `content` directly on each tree entry —
+// GitHub creates the underlying blob itself server-side from that content
+// and uses its SHA for the entry ("Create a tree" in the GitHub REST API
+// docs: "Use either tree.sha or content... GitHub will write this blob out
+// and use that SHA for this entry"). That means most uploads never need a
+// separate POST /git/blobs per file, which is what used to blow through
+// GitHub's secondary rate limit (100 concurrent requests / ~80
+// content-creating requests per minute) on batches of 100+ files.
+//
+// BUT: the tree `content` field is UTF-8 text only — there is no base64
+// mode for it. Feeding it decoded bytes from a binary file (image, zip,
+// font, compiled asset, etc.) would either throw on invalid UTF-8 or,
+// worse, silently corrupt the file by lossily re-encoding it. So each
+// file's decoded bytes are checked: if they round-trip through UTF-8
+// without loss, it's safe to inline as `content`; otherwise it's treated
+// as binary and still goes through the classic POST /git/blobs +
+// base64 path — just for that file, not all of them.
+function isSafeUtf8Text(buf) {
+  // A NUL byte is a strong binary signal and never valid in normal text.
+  if (buf.includes(0)) return false;
+  // Decoding with the fatal flag throws on any byte sequence that isn't
+  // valid UTF-8, which is exactly the "would corrupt on round-trip" case.
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(buf);
+    return true;
+  } catch {
+    return false;
   }
-
-  const workers = Array.from({ length: Math.min(BLOB_CONCURRENCY, files.length) }, worker);
-  await Promise.all(workers);
-  return results;
 }
 
 async function uploadFiles(repo, branch, files, message) {
   const { commitSha, treeSha: baseTreeSha } = await getBranchTree(repo, branch);
 
-  const treeItems = await createBlobsInPool(repo, files);
+  const textEntries = [];
+  const binaryFiles = [];
+  for (const f of files) {
+    const buf = Buffer.from(f.content, 'base64');
+    if (isSafeUtf8Text(buf)) {
+      textEntries.push({ path: f.path, mode: '100644', type: 'blob', content: buf.toString('utf8') });
+    } else {
+      binaryFiles.push(f);
+    }
+  }
+
+  // Binary files still need individual blobs, but real-world uploads are
+  // mostly text (code, config, markup) with a minority of binary assets —
+  // so this list, and therefore the request count, is usually small. Kept
+  // sequential (not Promise.all) so a batch with an unusually high share
+  // of binary files still can't burst past GitHub's concurrent-request or
+  // per-minute content-creation caps.
+  const binaryEntries = [];
+  for (const f of binaryFiles) {
+    const blob = await gh(`/repos/${repo}/git/blobs`, {
+      method: 'POST',
+      body: JSON.stringify({ content: f.content, encoding: 'base64' }),
+    });
+    binaryEntries.push({ path: f.path, mode: '100644', type: 'blob', sha: blob.sha });
+  }
+
+  const treeItems = [...textEntries, ...binaryEntries];
 
   const tree = await gh(`/repos/${repo}/git/trees`, {
     method: 'POST',
