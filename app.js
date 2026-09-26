@@ -1277,6 +1277,15 @@ async function doZipUpload() {
     statusEl.textContent = 'Reading ZIP…';
     statusEl.className = 'file-row-status uploading';
     $('upload-progress-bar').style.width = '5%';
+    // Two independent bars instead of one bar split 0-50%/50-100%: reading
+    // a ZIP entry into memory is fast, committing it to GitHub is slow
+    // (network round trip, batching, possible retries), so a single bar
+    // spanning both used to speed through the first half then crawl the
+    // second — indistinguishable from a stall. Tracking read-count and
+    // uploaded-count as their own 0-100% bars keeps each one honest.
+    $('upload-progress-label-2').style.display = 'none';
+    $('upload-progress-wrap-2').style.display = 'none';
+    $('upload-progress-bar-2').style.width = '0%';
 
     // Read as ArrayBuffer for maximum JSZip compatibility
     const zipBuffer = await zipFile.arrayBuffer();
@@ -1377,6 +1386,12 @@ async function doZipUpload() {
     // memory; the shared helper is what guarantees payload safety).
     const READ_CHUNK_SIZE = 200;
     let read = 0;
+    let uploaded = 0;
+
+    if (!isStage) {
+      $('upload-progress-label-2').style.display = 'block';
+      $('upload-progress-wrap-2').style.display = 'block';
+    }
 
     while (read < targets.length) {
       const chunk = targets.slice(read, read + READ_CHUNK_SIZE);
@@ -1385,7 +1400,7 @@ async function doZipUpload() {
         const content = await t.entry.async('base64');
         chunkItems.push({ path: t.path, name: t.name, content });
         read++;
-        $('upload-progress-bar').style.width = `${5 + (read / total) * 40}%`;
+        $('upload-progress-bar').style.width = `${(read / total) * 100}%`;
       }
 
       if (isStage) {
@@ -1399,21 +1414,24 @@ async function doZipUpload() {
         statusEl.textContent = `${read}/${total} staged`;
         statusEl.className = 'file-row-status uploading';
       } else {
-        statusEl.textContent = `Uploading ${read}/${total}…`;
+        statusEl.textContent = `Uploading ${uploaded}/${total}…`;
         statusEl.className = 'file-row-status uploading';
         await uploadInBatches({
           repo: state.currentRepo,
           branch: state.currentBranch,
           items: chunkItems,
           message: commitMsg,
-          onProgress: () => {
-            $('upload-progress-bar').style.width = `${45 + (read / total) * 50}%`;
+          onProgress: (doneInChunk) => {
+            $('upload-progress-bar-2').style.width = `${((uploaded + doneInChunk) / total) * 100}%`;
+            statusEl.textContent = `Uploading ${uploaded + doneInChunk}/${total}…`;
           },
         });
+        uploaded += chunkItems.length;
       }
     }
 
     $('upload-progress-bar').style.width = '100%';
+    if (!isStage) $('upload-progress-bar-2').style.width = '100%';
 
     if (isStage) {
       statusEl.textContent = `${total} files staged`;

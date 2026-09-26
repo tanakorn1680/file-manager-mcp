@@ -519,6 +519,18 @@ textarea.field { resize: vertical; line-height: 1.5; }
   border-radius: 2px;
   transition: width 0.3s ease;
 }
+/* Two-phase ZIP upload: "Reading ZIP" finishes fast, "Uploading to
+   GitHub" is the slow part (batched requests, possible retries). Separate
+   bars so the second one filling slowly reads as real progress rather
+   than as a stall — a single bar spanning both phases moves at very
+   different speeds across its two halves, which looks broken even when
+   it isn't. */
+.progress-phase-label {
+  font-size: 12px;
+  color: var(--text-dim);
+  margin-bottom: 6px;
+}
+#upload-progress-wrap-2 .progress-bar { background: var(--success); }
 
 /* ── Editor ───────────────────────────────────────────────────────────────── */
 .editor-topbar {
