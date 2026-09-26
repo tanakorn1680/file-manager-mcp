@@ -75,16 +75,36 @@ async function getBranches(repo) {
   return data.map(b => b.name);
 }
 
+// Create blobs with bounded concurrency to avoid GitHub's secondary rate limit
+// (max 100 concurrent requests; max 80 content-creating requests/minute).
+// A small pool keeps us well under both.
+const BLOB_CONCURRENCY = 5;
+
+async function createBlobsInPool(repo, files) {
+  const results = new Array(files.length);
+  let nextIndex = 0;
+
+  async function worker() {
+    while (nextIndex < files.length) {
+      const i = nextIndex++;
+      const f = files[i];
+      const blob = await gh(`/repos/${repo}/git/blobs`, {
+        method: 'POST',
+        body: JSON.stringify({ content: f.content, encoding: 'base64' }),
+      });
+      results[i] = { path: f.path, mode: '100644', type: 'blob', sha: blob.sha };
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(BLOB_CONCURRENCY, files.length) }, worker);
+  await Promise.all(workers);
+  return results;
+}
+
 async function uploadFiles(repo, branch, files, message) {
   const { commitSha, treeSha: baseTreeSha } = await getBranchTree(repo, branch);
 
-  const treeItems = await Promise.all(files.map(async f => {
-    const blob = await gh(`/repos/${repo}/git/blobs`, {
-      method: 'POST',
-      body: JSON.stringify({ content: f.content, encoding: 'base64' }),
-    });
-    return { path: f.path, mode: '100644', type: 'blob', sha: blob.sha };
-  }));
+  const treeItems = await createBlobsInPool(repo, files);
 
   const tree = await gh(`/repos/${repo}/git/trees`, {
     method: 'POST',
