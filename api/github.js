@@ -105,9 +105,10 @@ function isSafeUtf8Text(buf) {
   }
 }
 
-async function uploadFiles(repo, branch, files, message) {
-  const { commitSha, treeSha: baseTreeSha } = await getBranchTree(repo, branch);
+// Small delay helper for the retry loop below.
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
+async function uploadFiles(repo, branch, files, message) {
   const textEntries = [];
   const binaryFiles = [];
   for (const f of files) {
@@ -136,22 +137,50 @@ async function uploadFiles(repo, branch, files, message) {
 
   const treeItems = [...textEntries, ...binaryEntries];
 
-  const tree = await gh(`/repos/${repo}/git/trees`, {
-    method: 'POST',
-    body: JSON.stringify({ base_tree: baseTreeSha, tree: treeItems }),
-  });
+  // Rapid back-to-back batches (a ZIP with 100+ files becomes many
+  // sequential 'upload' calls) can hit GitHub's ref-update endpoint faster
+  // than its own read-after-write consistency catches up: this batch reads
+  // HEAD, but that read can still reflect the *previous* batch's commit as
+  // not-yet-visible even though its PATCH already returned success. The
+  // resulting commit's parent is then stale, so GitHub's fast-forward-only
+  // check rejects the PATCH with "Reference cannot be updated" (422) even
+  // though nothing actually conflicted. Retrying with a fresh HEAD read —
+  // not a fresh user request — resolves it, since the lag is measured in
+  // a few hundred ms. A small backoff on each attempt gives that
+  // consistency window time to close instead of hammering the same stale
+  // read again immediately.
+  const MAX_REF_RETRIES = 4;
+  let lastErr;
+  for (let attempt = 0; attempt <= MAX_REF_RETRIES; attempt++) {
+    if (attempt > 0) await sleep(300 * attempt);
+    try {
+      const { commitSha, treeSha: baseTreeSha } = await getBranchTree(repo, branch);
 
-  const commit = await gh(`/repos/${repo}/git/commits`, {
-    method: 'POST',
-    body: JSON.stringify({ message: message || 'Upload files', tree: tree.sha, parents: [commitSha] }),
-  });
+      const tree = await gh(`/repos/${repo}/git/trees`, {
+        method: 'POST',
+        body: JSON.stringify({ base_tree: baseTreeSha, tree: treeItems }),
+      });
 
-  await gh(`/repos/${repo}/git/refs/heads/${branch}`, {
-    method: 'PATCH',
-    body: JSON.stringify({ sha: commit.sha }),
-  });
+      const commit = await gh(`/repos/${repo}/git/commits`, {
+        method: 'POST',
+        body: JSON.stringify({ message: message || 'Upload files', tree: tree.sha, parents: [commitSha] }),
+      });
 
-  return { commitSha: commit.sha };
+      await gh(`/repos/${repo}/git/refs/heads/${branch}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ sha: commit.sha }),
+      });
+
+      return { commitSha: commit.sha };
+    } catch (err) {
+      lastErr = err;
+      const retryable = /reference cannot be updated/i.test(err.message || '') ||
+        /update is not a fast forward/i.test(err.message || '');
+      if (!retryable || attempt === MAX_REF_RETRIES) throw err;
+      // else: loop again with a fresh HEAD read after the backoff above.
+    }
+  }
+  throw lastErr;
 }
 
 // Fetch the current commit + root tree SHA for a branch (shared helper)
