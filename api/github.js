@@ -344,6 +344,96 @@ async function deleteRepo(repo) {
   return { deleted: true };
 }
 
+// ── Releases ─────────────────────────────────────────────────────────────
+//
+// Deliberately separate from uploadFiles() above: releases are NOT part
+// of the git tree/commit history, they're binary attachments served from
+// GitHub's release-assets storage. That matters here because it's the
+// only path that supports files past the ~100MB git-blob ceiling (up to
+// 2GB per asset) with a plain, unauthenticated download URL — exactly
+// what large game assets loaded at runtime need, and what motivated
+// adding this section (see the app.js upload flow below, which uploads
+// the asset bytes straight from the browser to GitHub rather than
+// through this function).
+
+async function listReleases(repo) {
+  const data = await gh(`/repos/${repo}/releases?per_page=50`);
+  return data.map(r => ({
+    id: r.id,
+    tagName: r.tag_name,
+    name: r.name,
+    body: r.body,
+    draft: r.draft,
+    prerelease: r.prerelease,
+    createdAt: r.created_at,
+    publishedAt: r.published_at,
+    htmlUrl: r.html_url,
+    assets: (r.assets || []).map(a => ({
+      id: a.id,
+      name: a.name,
+      size: a.size,
+      downloadCount: a.download_count,
+      browserDownloadUrl: a.browser_download_url,
+      contentType: a.content_type,
+      state: a.state,
+    })),
+  }));
+}
+
+async function createRelease(repo, tagName, name, body, draft, prerelease) {
+  const r = await gh(`/repos/${repo}/releases`, {
+    method: 'POST',
+    body: JSON.stringify({
+      tag_name: tagName,
+      name: name || tagName,
+      body: body || '',
+      draft: !!draft,
+      prerelease: !!prerelease,
+    }),
+  });
+  return { id: r.id, tagName: r.tag_name, uploadUrl: r.upload_url, htmlUrl: r.html_url };
+}
+
+async function deleteRelease(repo, releaseId) {
+  await gh(`/repos/${repo}/releases/${releaseId}`, { method: 'DELETE' });
+  return { deleted: true };
+}
+
+async function deleteReleaseAsset(repo, assetId) {
+  await gh(`/repos/${repo}/releases/assets/${assetId}`, { method: 'DELETE' });
+  return { deleted: true };
+}
+
+// Release asset uploads go through uploads.github.com — a different host
+// from api.github.com — and take the raw file as the request body with a
+// binary Content-Type, not a JSON envelope. gh() always sends
+// 'application/json', so it can't be reused here; this is a separate thin
+// wrapper for that one differently-shaped request.
+async function uploadReleaseAsset(repo, releaseId, filename, contentBase64, contentType) {
+  const token = getToken();
+  const buf = Buffer.from(contentBase64, 'base64');
+  const url = `https://uploads.github.com/repos/${repo}/releases/${releaseId}/assets?name=${encodeURIComponent(filename)}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'Content-Type': contentType || 'application/octet-stream',
+    },
+    body: buf,
+  });
+  if (!res.ok) {
+    let msg = `GitHub API error: ${res.status}`;
+    try { const j = await res.json(); msg = j.message || msg; } catch {}
+    const err = new Error(msg);
+    err.status = res.status;
+    throw err;
+  }
+  const asset = await res.json();
+  return { id: asset.id, name: asset.name, size: asset.size, browserDownloadUrl: asset.browser_download_url };
+}
+
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -416,6 +506,31 @@ module.exports = async function handler(req, res) {
       case 'deleteRepo': {
         const { repo } = req.body;
         return res.json({ ok: true, data: await deleteRepo(repo) });
+      }
+
+      case 'releases': {
+        const { repo } = req.query;
+        return res.json({ ok: true, data: await listReleases(repo) });
+      }
+
+      case 'createRelease': {
+        const { repo, tagName, name, body, draft, prerelease } = req.body;
+        return res.json({ ok: true, data: await createRelease(repo, tagName, name, body, draft, prerelease) });
+      }
+
+      case 'deleteRelease': {
+        const { repo, releaseId } = req.body;
+        return res.json({ ok: true, data: await deleteRelease(repo, releaseId) });
+      }
+
+      case 'deleteReleaseAsset': {
+        const { repo, assetId } = req.body;
+        return res.json({ ok: true, data: await deleteReleaseAsset(repo, assetId) });
+      }
+
+      case 'uploadReleaseAsset': {
+        const { repo, releaseId, filename, content, contentType } = req.body;
+        return res.json({ ok: true, data: await uploadReleaseAsset(repo, releaseId, filename, content, contentType) });
       }
 
       default:
