@@ -69,6 +69,11 @@
         Commit all
         <span class="staged-badge" id="staged-badge" style="display:none"></span>
       </button>
+      <button class="icon-btn" id="btn-go-releases" title="Releases" aria-label="Releases">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M20.5 7.3 12 2 3.5 7.3v9.4L12 22l8.5-5.3zM12 22V12M20.5 7.3 12 12 3.5 7.3"/>
+        </svg>
+      </button>
       <button class="icon-btn" id="btn-select-mode" title="Select" aria-label="Select files">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>
@@ -162,6 +167,95 @@
   </div>
   <input type="file" id="file-input-regular" multiple style="display:none" />
   <input type="file" id="file-input-zip" accept=".zip" style="display:none" />
+</div>
+
+<!-- ── Screen: Releases ───────────────────────────────────────────────────── -->
+<div id="screen-releases" class="screen">
+  <div class="topbar">
+    <button class="icon-btn" id="btn-back-releases" aria-label="Back">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M19 12H5M12 5l-7 7 7 7"/>
+      </svg>
+    </button>
+    <div class="topbar-title">Releases</div>
+    <div class="topbar-actions">
+      <button class="icon-btn" id="btn-new-release" title="New release" aria-label="New release">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 5v14M5 12h14"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div id="releases-list" class="list"></div>
+</div>
+
+<!-- ── Screen: New Release ────────────────────────────────────────────────── -->
+<div id="screen-release-new" class="screen">
+  <div class="topbar">
+    <button class="icon-btn" id="btn-back-release-new" aria-label="Back">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M19 12H5M12 5l-7 7 7 7"/>
+      </svg>
+    </button>
+    <div class="topbar-title">New Release</div>
+  </div>
+  <div style="padding:16px;flex:1;overflow-y:auto;">
+    <label class="field-label">Tag</label>
+    <input type="text" id="release-new-tag" class="field" placeholder="v1.0" />
+    <label class="field-label mt-2">Name</label>
+    <input type="text" id="release-new-name" class="field" placeholder="Release name" />
+    <label class="field-label mt-2">Description</label>
+    <textarea id="release-new-body" class="field" rows="4" placeholder="Optional description"></textarea>
+    <label class="checkbox-row mt-2">
+      <input type="checkbox" id="release-new-draft" /> Draft
+    </label>
+    <label class="checkbox-row">
+      <input type="checkbox" id="release-new-prerelease" /> Pre-release
+    </label>
+    <div class="mt-2">
+      <button class="btn btn-primary" id="btn-create-release" style="width:100%">Create release</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Screen: Release Detail ─────────────────────────────────────────────── -->
+<div id="screen-release-detail" class="screen">
+  <div class="topbar">
+    <button class="icon-btn" id="btn-back-release-detail" aria-label="Back">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M19 12H5M12 5l-7 7 7 7"/>
+      </svg>
+    </button>
+    <div class="topbar-title" id="release-detail-title">Release</div>
+    <div class="topbar-actions">
+      <button class="icon-btn" id="btn-delete-release" title="Delete release" aria-label="Delete release">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14z"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+  <div style="padding:16px;flex:1;overflow-y:auto;">
+    <div id="release-detail-meta" style="margin-bottom:16px;"></div>
+
+    <div class="upload-zone" id="release-asset-drop-zone">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+      </svg>
+      <p>Tap to select a file to attach</p>
+      <small id="release-asset-limit-note">up to ~3.5MB per file (server limit) — larger files: use Termux/gh CLI</small>
+    </div>
+    <input type="file" id="release-asset-input" style="display:none" />
+
+    <div id="release-asset-progress-wrap" style="display:none">
+      <div class="progress-phase-label" id="release-asset-progress-label">Uploading…</div>
+      <div class="progress-bar-wrap">
+        <div class="progress-bar" id="release-asset-progress-bar" style="width:0%"></div>
+      </div>
+    </div>
+
+    <div id="release-assets-list" style="margin-top:16px;"></div>
+  </div>
 </div>
 
 <!-- ══════════════════════════════════════════════════════════════════════════

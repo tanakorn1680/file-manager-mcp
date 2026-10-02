@@ -24,6 +24,8 @@ const state = {
   // Staging area: path → { path, sha, name, content (base64), originalContent }
   stagedFiles: new Map(),
   editMode: 'quick', // 'quick' | 'stage'
+  releases: [],
+  currentRelease: null, // full release object incl. assets, while on detail screen
 };
 
 // ── API ────────────────────────────────────────────────────────────────────
@@ -1795,6 +1797,238 @@ $('btn-vis-cancel').addEventListener('click', () => overlayClose('overlay-visibi
 $('overlay-visibility').addEventListener('click', e => {
   if (e.target === $('overlay-visibility')) overlayClose('overlay-visibility');
 });
+
+// ── Releases ─────────────────────────────────────────────────────────────
+//
+// Separate from the git-tree upload flow above on purpose: a release asset
+// is a binary attachment on uploads.github.com, not a commit, so it has no
+// batching/base_tree concerns — but it still goes through our own
+// serverless function (POST /api/github, action uploadReleaseAsset) rather
+// than straight from this browser to GitHub. The browser can't call
+// uploads.github.com directly (no CORS allowance there — confirmed the
+// hard way building a standalone tool earlier), and even if it could, a
+// token usable from client-side JS on a page the public can load would be
+// exposed to anyone who opens dev tools. Routing through our function
+// keeps the token server-side, which is why this still inherits the same
+// ~3.5MB-per-request ceiling as the ZIP upload flow (see api/github.js —
+// it's a Vercel platform limit, not something this code can lift).
+const RELEASE_ASSET_MAX_BYTES = 3.5 * 1024 * 1024;
+
+$('btn-go-releases').addEventListener('click', () => {
+  showScreen('releases');
+  loadReleases();
+});
+$('btn-back-releases').addEventListener('click', () => showScreen('files'));
+$('btn-back-release-new').addEventListener('click', () => showScreen('releases'));
+$('btn-back-release-detail').addEventListener('click', () => { showScreen('releases'); loadReleases(); });
+
+async function loadReleases() {
+  const listEl = $('releases-list');
+  listEl.innerHTML = '<div class="state-msg"><p>Loading…</p></div>';
+  try {
+    const data = await api('releases', { repo: state.currentRepo });
+    state.releases = data;
+    renderReleasesList();
+  } catch (err) {
+    listEl.innerHTML = '';
+    toast(err.message, 'error');
+  }
+}
+
+function renderReleasesList() {
+  const listEl = $('releases-list');
+  if (!state.releases.length) {
+    listEl.innerHTML = '<div class="state-msg"><p>No releases yet.<br>Tap + to create one.</p></div>';
+    return;
+  }
+  listEl.innerHTML = '';
+  state.releases.forEach(r => {
+    const item = document.createElement('div');
+    item.className = 'repo-item';
+    item.innerHTML = `
+      <span class="release-tag">${escapeHtml(r.tagName)}</span>
+      <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(r.name || r.tagName)}</span>
+      ${r.draft ? '<span class="release-badge">Draft</span>' : ''}
+      ${r.prerelease ? '<span class="release-badge">Pre-release</span>' : ''}
+      <span style="color:var(--text-dim);font-size:12px;flex-shrink:0;">${r.assets.length} asset${r.assets.length === 1 ? '' : 's'}</span>
+    `;
+    item.addEventListener('click', () => openReleaseDetail(r));
+    listEl.appendChild(item);
+  });
+}
+
+$('btn-new-release').addEventListener('click', () => {
+  $('release-new-tag').value = '';
+  $('release-new-name').value = '';
+  $('release-new-body').value = '';
+  $('release-new-draft').checked = false;
+  $('release-new-prerelease').checked = false;
+  showScreen('release-new');
+});
+
+$('btn-create-release').addEventListener('click', async () => {
+  const tagName = $('release-new-tag').value.trim();
+  if (!tagName) { toast('Tag is required', 'error'); return; }
+  const btn = $('btn-create-release');
+  btn.disabled = true;
+  try {
+    await api('createRelease', {
+      repo: state.currentRepo,
+      tagName,
+      name: $('release-new-name').value.trim(),
+      body: $('release-new-body').value,
+      draft: $('release-new-draft').checked,
+      prerelease: $('release-new-prerelease').checked,
+    }, 'POST');
+    toast('Release created', 'success');
+    showScreen('releases');
+    loadReleases();
+  } catch (err) {
+    toast(err.message, 'error');
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+function openReleaseDetail(release) {
+  state.currentRelease = release;
+  $('release-detail-title').textContent = release.tagName;
+  $('release-detail-meta').innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+      <span class="release-tag">${escapeHtml(release.tagName)}</span>
+      ${release.draft ? '<span class="release-badge">Draft</span>' : ''}
+      ${release.prerelease ? '<span class="release-badge">Pre-release</span>' : ''}
+    </div>
+    <div style="font-weight:600;font-size:16px;">${escapeHtml(release.name || release.tagName)}</div>
+    ${release.body ? `<div style="color:var(--text-muted);font-size:13px;margin-top:6px;white-space:pre-wrap;">${escapeHtml(release.body)}</div>` : ''}
+  `;
+  $('release-asset-progress-wrap').style.display = 'none';
+  $('release-asset-drop-zone').style.display = '';
+  renderReleaseAssets();
+  showScreen('release-detail');
+}
+
+function renderReleaseAssets() {
+  const listEl = $('release-assets-list');
+  const assets = state.currentRelease.assets;
+  if (!assets.length) {
+    listEl.innerHTML = '<div class="state-msg"><p>No files attached yet.</p></div>';
+    return;
+  }
+  listEl.innerHTML = '';
+  assets.forEach(a => {
+    const row = document.createElement('div');
+    row.className = 'asset-row';
+    row.innerHTML = `
+      <a href="${a.browserDownloadUrl}" target="_blank" rel="noopener" class="asset-row-name" style="color:var(--accent);text-decoration:none;">${escapeHtml(a.name)}</a>
+      <span class="asset-row-size">${formatSize(a.size)}</span>
+    `;
+    const delBtn = document.createElement('button');
+    delBtn.className = 'icon-btn';
+    delBtn.setAttribute('aria-label', 'Delete asset');
+    delBtn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px"><path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14z"/></svg>`;
+    delBtn.addEventListener('click', () => deleteReleaseAsset(a.id, row));
+    row.appendChild(delBtn);
+    listEl.appendChild(row);
+  });
+}
+
+async function deleteReleaseAsset(assetId, rowEl) {
+  if (!confirm('Delete this file from the release?')) return;
+  try {
+    await api('deleteReleaseAsset', { repo: state.currentRepo, assetId }, 'POST');
+    state.currentRelease.assets = state.currentRelease.assets.filter(a => a.id !== assetId);
+    rowEl.remove();
+    if (!state.currentRelease.assets.length) renderReleaseAssets();
+    toast('Deleted', 'success');
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+}
+
+$('btn-delete-release').addEventListener('click', async () => {
+  if (!confirm(`Delete release "${state.currentRelease.tagName}" and all its assets? This cannot be undone.`)) return;
+  try {
+    await api('deleteRelease', { repo: state.currentRepo, releaseId: state.currentRelease.id }, 'POST');
+    toast('Release deleted', 'success');
+    showScreen('releases');
+    loadReleases();
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+});
+
+// Upload a release asset. Capped client-side at RELEASE_ASSET_MAX_BYTES so
+// an oversized file fails fast with a clear message instead of spending
+// time reading+encoding it only to hit the server's 413 afterwards (see
+// the api() helper's 413 handling above for what happens if a file sneaks
+// past this check, e.g. due to base64 inflation landing just over the
+// server's actual limit).
+$('release-asset-drop-zone').addEventListener('click', () => $('release-asset-input').click());
+$('release-asset-input').addEventListener('change', e => {
+  if (e.target.files.length) uploadReleaseAssetFile(e.target.files[0]);
+  e.target.value = '';
+});
+$('release-asset-drop-zone').addEventListener('dragover', e => { e.preventDefault(); $('release-asset-drop-zone').classList.add('drag-over'); });
+$('release-asset-drop-zone').addEventListener('dragleave', () => $('release-asset-drop-zone').classList.remove('drag-over'));
+$('release-asset-drop-zone').addEventListener('drop', e => {
+  e.preventDefault();
+  $('release-asset-drop-zone').classList.remove('drag-over');
+  if (e.dataTransfer.files.length) uploadReleaseAssetFile(e.dataTransfer.files[0]);
+});
+
+async function uploadReleaseAssetFile(file) {
+  if (file.size > RELEASE_ASSET_MAX_BYTES) {
+    toast(`"${file.name}" is ${formatSize(file.size)} — over the ~3.5MB limit this web uploader can handle. Use Termux (gh release upload) for larger files.`, 'error', 8000);
+    return;
+  }
+
+  const dropZone = $('release-asset-drop-zone');
+  const progressWrap = $('release-asset-progress-wrap');
+  const progressBar = $('release-asset-progress-bar');
+  const progressLabel = $('release-asset-progress-label');
+  dropZone.style.display = 'none';
+  progressWrap.style.display = 'block';
+  progressLabel.textContent = `Reading ${file.name}…`;
+  progressBar.style.width = '10%';
+
+  try {
+    const content = await fileToBase64(file);
+    progressLabel.textContent = `Uploading ${file.name}…`;
+    progressBar.style.width = '50%';
+
+    const asset = await api('uploadReleaseAsset', {
+      repo: state.currentRepo,
+      releaseId: state.currentRelease.id,
+      filename: file.name,
+      content,
+      contentType: file.type || 'application/octet-stream',
+    }, 'POST');
+
+    progressBar.style.width = '100%';
+    state.currentRelease.assets.push(asset);
+    renderReleaseAssets();
+    toast('Uploaded', 'success');
+  } catch (err) {
+    toast(err.message, 'error', 6000);
+  } finally {
+    progressWrap.style.display = 'none';
+    dropZone.style.display = '';
+    progressBar.style.width = '0%';
+  }
+}
+
+// Reads a File as base64 (without the data: URL prefix) for the JSON
+// upload path — same encoding uploadFiles()/doZipUpload() use above, kept
+// consistent so api/github.js only ever has to decode one content shape.
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(',')[1]);
+    reader.onerror = () => reject(new Error('Could not read file'));
+    reader.readAsDataURL(file);
+  });
+}
 
 // ── Init ───────────────────────────────────────────────────────────────────
 loadRepos();
