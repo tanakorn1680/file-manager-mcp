@@ -392,6 +392,21 @@
   </div>
 </div>
 
+<!-- Generic confirm dialog — styled like the rest of the app (dark theme
+     included) rather than the browser's native confirm(), which ignores
+     page CSS entirely. Used anywhere a yes/no confirmation is needed
+     (release/asset deletion, etc.) via the appConfirm() helper in app.js. -->
+<div class="overlay center" id="overlay-app-confirm">
+  <div class="dialog">
+    <div class="dialog-title" id="app-confirm-title">Are you sure?</div>
+    <div class="dialog-body" id="app-confirm-body"></div>
+    <div class="dialog-actions">
+      <button class="btn btn-outline" id="btn-app-confirm-cancel">Cancel</button>
+      <button class="btn btn-danger" id="btn-app-confirm-ok">Confirm</button>
+    </div>
+  </div>
+</div>
+
 <!-- Commit Dialog (for editor save) -->
 <div class="overlay center" id="overlay-commit">
   <div class="dialog">

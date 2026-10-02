@@ -207,6 +207,35 @@ async function fileToBase64(file) {
 function overlayOpen(id) { $(id).classList.add('active'); }
 function overlayClose(id) { $(id).classList.remove('active'); }
 
+// In-app replacement for window.confirm(): the browser's native confirm()
+// renders as a system dialog that ignores all page CSS, so on a dark-themed
+// page it shows up as a jarring light-mode popup. This reuses the app's own
+// overlay/dialog styling (and therefore the dark theme) and resolves the
+// same way confirm() would — true for OK, false for Cancel/dismiss —
+// so call sites can keep writing `if (!(await appConfirm(...))) return;`.
+function appConfirm(body, title = 'Are you sure?') {
+  return new Promise(resolve => {
+    $('app-confirm-title').textContent = title;
+    $('app-confirm-body').textContent = body;
+    overlayOpen('overlay-app-confirm');
+
+    const cleanup = (result) => {
+      overlayClose('overlay-app-confirm');
+      $('btn-app-confirm-ok').removeEventListener('click', onOk);
+      $('btn-app-confirm-cancel').removeEventListener('click', onCancel);
+      $('overlay-app-confirm').removeEventListener('click', onBackdrop);
+      resolve(result);
+    };
+    const onOk = () => cleanup(true);
+    const onCancel = () => cleanup(false);
+    const onBackdrop = (e) => { if (e.target === $('overlay-app-confirm')) cleanup(false); };
+
+    $('btn-app-confirm-ok').addEventListener('click', onOk);
+    $('btn-app-confirm-cancel').addEventListener('click', onCancel);
+    $('overlay-app-confirm').addEventListener('click', onBackdrop);
+  });
+}
+
 function setLoading(listEl, msg = 'Loading…') {
   listEl.innerHTML = `<div class="loading-overlay"><div>
     <div class="spinner" style="margin-bottom:12px"></div>
@@ -1934,7 +1963,7 @@ function renderReleaseAssets() {
 }
 
 async function deleteReleaseAsset(assetId, rowEl) {
-  if (!confirm('Delete this file from the release?')) return;
+  if (!(await appConfirm('Delete this file from the release?'))) return;
   try {
     await api('deleteReleaseAsset', { repo: state.currentRepo, assetId }, 'POST');
     state.currentRelease.assets = state.currentRelease.assets.filter(a => a.id !== assetId);
@@ -1947,7 +1976,11 @@ async function deleteReleaseAsset(assetId, rowEl) {
 }
 
 $('btn-delete-release').addEventListener('click', async () => {
-  if (!confirm(`Delete release "${state.currentRelease.tagName}" and all its assets? This cannot be undone.`)) return;
+  const ok = await appConfirm(
+    `Delete release "${state.currentRelease.tagName}" and all its assets? This cannot be undone.`,
+    'Delete release?'
+  );
+  if (!ok) return;
   try {
     await api('deleteRelease', { repo: state.currentRepo, releaseId: state.currentRelease.id }, 'POST');
     toast('Release deleted', 'success');
