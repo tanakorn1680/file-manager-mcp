@@ -1,7 +1,7 @@
 # CONTEXT.md — File-manager-VC
 
 อ่านไฟล์นี้ก่อนเริ่มงานทุกครั้ง (หรือเรียก `repo_brief` ซึ่งจะแสดงไฟล์นี้ให้เอง)
-อัปเดตล่าสุด: 2026-12-02 · เซิร์ฟเวอร์ MCP เวอร์ชัน 1.5.0
+อัปเดตล่าสุด: 2026-12-02 · เซิร์ฟเวอร์ MCP เวอร์ชัน 1.6.0
 
 ## repo นี้คืออะไร
 มี 2 ส่วนอยู่ใน repo เดียวกัน:
@@ -17,7 +17,7 @@
 ## โครงสร้าง `lib/`
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `gh.js` | GitHub REST client ต่อ 1 token: แคชข้ามคำสั่ง, ETag (304 ไม่นับโควต้า), retry เมื่อโดน rate limit, `download()`, `tarball()`; ทุกการเขียนไฟล์ผ่าน Git Data API = 1 commit ต่อ 1 call |
+| `gh.js` | GitHub REST client ต่อ 1 token: แคชข้ามคำสั่ง, ETag (304 ไม่นับโควต้า), retry เมื่อโดน rate limit, `download()`, `tarball()`, `tarballUnpacked()` (เก็บ tarball ที่แตกแล้ว 1 ชุดต่อ token+repo+commit ไม่เกิน 64 MB); ทุกการเขียนไฟล์ผ่าน Git Data API = 1 commit ต่อ 1 call |
 | `auth.js` | key/token ของ connector, `resolveAccounts` |
 | `archive.js` | อ่าน .zip (รวม zip64), .tar, .tar.gz, .gz จาก buffer ด้วย `zlib` ล้วน |
 | `tools.js` | เครื่องมือพื้นฐานดั้งเดิม (fallback) |
@@ -26,10 +26,12 @@
 | `tools_b.js` | `list_artifacts`, `archive`, `run_workflow`, `rerun_run` |
 | `tools_c.js` | `read_file` (ranges/around), `write_files` (base64), `list_commits`, `compare` |
 | `tools_ext.js` | ประกอบรายการเครื่องมือทั้งหมด + `edit_file` (แทนที่ข้อความ หรือระบุเลขบรรทัด) |
+| `slim.js` | ย่อคำอธิบายเครื่องมือใน `tools/list` (ลดบริบทของ AI) + โปรไฟล์ `?tools=core` |
 
 ### กฎการประกอบเครื่องมือ (`tools_ext.js`)
 - ลำดับความสำคัญเมื่อชื่อซ้ำ: `EXTRA` → `tools_b` → `tools_c` → `tools_v2` → `tools_more` → `tools.js` (ตัวแรกชนะ)
-- `tools_b` และ `tools_c` โหลดใน try/catch: ถ้าไฟล์พัง เครื่องมือเดิมยังทำงาน
+- `tools_b`, `tools_c` และ `slim.js` โหลดใน try/catch: ถ้าไฟล์พัง เครื่องมือเดิมยังทำงาน (ถ้า `slim.js` พัง จะใช้คำอธิบายเดิมและส่งครบทุกเครื่องมือ)
+- คำอธิบายของเครื่องมือที่ระบุใน `DESC`/`PROPS` ของ `slim.js` ให้แก้ที่ `slim.js` ไม่ใช่ในไฟล์ของเครื่องมือเอง (`slim.js` ไม่แตะชื่อ, พารามิเตอร์, ชนิด หรือ `run()`)
 - หลักการเพิ่มของใหม่: เพิ่มเป็นไฟล์ใหม่แบบเสริม ไม่แก้ของเดิมถ้าไม่จำเป็น ให้ของเดิมเป็น fallback
 
 ## เครื่องมือที่ AI ใช้ได้ (ตัวเชื่อม "A")
@@ -51,16 +53,24 @@
 - `run_workflow` (ไม่ใส่ชื่อ = ดูรายการ workflow; ไฟล์ workflow ต้องมี `on: workflow_dispatch`), `rerun_run`
 - `list_artifacts` → `archive` (`list` / `read` / `search` ไฟล์ใน artifact, release asset หรือ .zip ใน repo ไม่ต้องดาวน์โหลดเข้าแชท; รองรับ `inner` สำหรับ archive ซ้อน)
 
+## ขนาดรายการเครื่องมือ (ประหยัดบริบทของ AI)
+- วัดจริง (v1.6.0): 23 เครื่องมือ 29.8k → 23.8k ตัวอักษร (ลด ~20%); คำแนะนำ (`INSTRUCTIONS`) 1.6k → 0.7k ตัวอักษร
+- `?tools=core` ต่อท้าย URL ของตัวเชื่อม (เช่น `...?key=...&tools=core`): ส่งแค่ 18 เครื่องมือ ~20.9k ตัวอักษร (ลด ~30%) ตัดเครื่องมือที่ใช้นานๆ ครั้งออกจากรายการ: `create_repo`, `create_release`, `list_releases`, `list_repos`, `list_branches` (ยังเรียกตามชื่อได้ถ้า AI รู้ชื่อ) ไม่ใส่พารามิเตอร์ = ส่งครบทุกตัว
+- เปลี่ยน URL ของตัวเชื่อมหรือแก้เครื่องมือแล้ว ต้องเปิดแชทใหม่
+
 ## ข้อจำกัดที่ต้องรู้
 - Vercel 30 วินาทีต่อ call: `archive` จำกัด 100 MB / ดาวน์โหลด 20 วินาที; `search_code` ใช้ tarball ถ้า repo เกิน 80 MB หรือช้าเกินจะกลับไปวิธีเดิม (ดึงไฟล์ทีละไฟล์)
-- แคชมีผลเฉพาะตอน instance ยังอุ่นอยู่ (cold start แคชหาย)
+- แคชมีผลเฉพาะตอน instance ยังอุ่นอยู่ (cold start แคชหาย); แคช tarball เก็บแค่ commit ล่าสุด 1 ชุด หลังแก้ไฟล์ (commit ใหม่) การค้นหาครั้งแรกจะดาวน์โหลดใหม่
+- `search_code` ที่ใช้ tarball ไม่ได้ (repo เกิน 80 MB หรือช้า) จะดึงทีละไฟล์ได้ไม่เกิน `max_files` (ค่าเริ่มต้น 60, ปรับได้ถึง 600) ถ้าเกินจะบอกให้บีบ `path`/`glob`
 - ผลลัพธ์ตัดที่ 100,000 ตัวอักษรต่อ call
 - ไม่มีเครื่องมือลบ repo, เปลี่ยน visibility, ลบ release/asset โดยตั้งใจ
 - เครื่องมือเปลี่ยนแล้ว แชทเก่าไม่เห็น ต้องเปิดแชทใหม่หรือเชื่อมตัวเชื่อมใหม่
 
 ## สถานะการทดสอบ (ซื่อตรงตามจริง)
 - ชุด A (แคช/ETag/retry, tarball search, `repo_brief`): ทดสอบกับ GitHub จำลองแล้ว และ `search_code` แบบ tarball ผ่านบน server จริงแล้ว
-- ชุด B (`list_artifacts`, `archive`, `run_workflow`, `rerun_run`) และชุด C (`read_file` ranges/around, `edit_file` ตามบรรทัด, `list_commits`, `compare`, `write_files` base64): โลจิกทดสอบใน sandbox เท่านั้น **ยังไม่เคยเรียกบน GitHub จริง**
+- ทดสอบบน GitHub จริงแล้ว (2026-12-02): `list_commits`, `compare` (แบบ commit และ `base...head`), `read_file` (`paths`/`ranges`/`around`), `search_code` (`queries[]`, tarball กับ 820 ไฟล์), `list_artifacts` และ `list_runs` (ได้ผลว่าง เพราะยังไม่มี run), `edit_file` แบบ `old_str` หลายไฟล์ใน commit เดียว, `write_files` (ข้อความ)
+- **ยังไม่เคยเรียกบน GitHub จริง:** `archive` (ยังไม่มี artifact หรือ release asset ให้ลอง), `write_files` base64, `edit_file` ตามเลขบรรทัด, `run_workflow`, `rerun_run`, `compare` ที่ ref มี `/`, `compare` แบบ `patch=true`, การแบ่งหน้าของ `compare`
+- แคช tarball (`tarballUnpacked`), `slim.js` และ `?tools=core` ทดสอบกับ GitHub จำลองและเรียก handler ใน Node เท่านั้น ยังไม่ได้ยืนยันว่า instance จริงเก็บแคชข้ามคำสั่ง
 - จุดที่เสี่ยงที่สุด: ดาวน์โหลด artifact/release asset ที่ต้องตาม redirect 302 ไปยัง URL เซ็นของ GitHub (คาดว่า `fetch` ไม่ส่ง token ข้ามโฮสต์), รูปแบบ ref ที่มี `/` ใน `compare`, การแบ่งหน้าของ `compare`
 - ถ้าเครื่องมือใดพังบน server จริง ให้แก้แล้วบันทึกไว้ที่นี่
 
