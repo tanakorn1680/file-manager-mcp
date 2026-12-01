@@ -71,14 +71,14 @@
       <div class="row"><input id="tok" type="password" autocomplete="off" placeholder="วาง GitHub token ตรงนี้"><button class="primary" id="add"><svg><use href="#plus"/></svg>เพิ่ม</button></div>
       <details>
         <summary>มี Connector URL เดิมอยู่แล้ว</summary>
-        <textarea id="base" spellcheck="false" placeholder="https://…/api/mcp?key=s1.…"></textarea>
+        <textarea id="base" spellcheck="false" autocomplete="off" placeholder="https://…/api/mcp?key=s1.…"></textarea>
         <button id="load">โหลดบัญชีจาก URL นี้</button>
       </details>
     </section>
 
     <section class="card">
       <h2><span class="step">2</span>คัดลอก Connector URL ไปวางใน Claude</h2>
-      <div class="row"><input id="url" type="password" readonly placeholder="ยังไม่มี URL — ทำข้อ 1 ก่อน"><button id="show" title="แสดง/ซ่อน" disabled><svg><use href="#eye"/></svg></button><button id="copy" class="primary" disabled><svg><use href="#copy"/></svg><span id="copyl">คัดลอก</span></button></div>
+      <div class="row"><input id="url" type="password" readonly autocomplete="off" placeholder="ยังไม่มี URL — ทำข้อ 1 ก่อน"><button id="show" title="แสดง/ซ่อน"><svg><use href="#eye"/></svg></button><button id="copy" class="primary"><svg><use href="#copy"/></svg><span id="copyl">คัดลอก</span></button></div>
       <div id="cmsg" role="status" aria-live="polite"></div>
       <p class="hint">เพิ่มหรือลบบัญชีแล้ว URL จะเปลี่ยน ต้องนำ URL ใหม่ไปแทนใน Claude</p>
     </section>
@@ -106,11 +106,8 @@
     toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2500);
   }
 
-  function setUrl(u) {
-    $('#url').value = u || '';
-    $('#copy').disabled = !u;
-    $('#show').disabled = !u;
-  }
+  // The copy and eye buttons are never disabled; an empty URL is handled when they are pressed
+  function setUrl(u) { $('#url').value = u || ''; }
 
   async function post(body) {
     var r = await fetch('/api/setup', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY }, body: JSON.stringify(body) });
@@ -206,7 +203,11 @@
     try { show((await post({ action: 'inspect', base: u })).accounts, u); say('โหลดแล้ว', 'good'); } catch (e) { say(e.message, 'err'); }
   };
 
-  $('#show').onclick = function () { var f = $('#url'); f.type = f.type === 'password' ? 'text' : 'password'; };
+  $('#show').onclick = function () {
+    var f = $('#url');
+    if (!f.value) return note('ยังไม่มี URL — เพิ่ม GitHub token ในข้อ 1 ก่อน', 'err');
+    f.type = f.type === 'password' ? 'text' : 'password';
+  };
 
   $('#copy').onclick = function () {
     var f = $('#url');
