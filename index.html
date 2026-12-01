@@ -23,7 +23,7 @@
   button { font:inherit; cursor:pointer; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--text); padding:8px 12px; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
   button svg { width:16px; height:16px; }
   button.primary { background:var(--accent); border-color:var(--accent); color:var(--on); font-weight:600; }
-  button:disabled { opacity:.55; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
   ul { list-style:none; margin:0 0 12px; padding:0; border:1px solid var(--line); border-radius:8px; }
   ul:empty::before { content:"ยังไม่มีบัญชี"; display:block; padding:10px 12px; color:var(--muted); font-size:14px; }
   li { display:flex; align-items:center; gap:10px; padding:9px 12px; border-bottom:1px solid var(--line); }
@@ -32,13 +32,17 @@
   li .e { color:var(--bad); font-size:13px; font-weight:400; }
   li svg.ok { width:16px; height:16px; color:var(--ok); }
   #msg { min-height:22px; margin:0 0 10px; font-size:14px; }
-  #msg.err { color:var(--bad); } #msg.good { color:var(--ok); }
+  #msg.err, #cmsg.err { color:var(--bad); } #msg.good, #cmsg.good { color:var(--ok); }
+  #cmsg { min-height:22px; margin:10px 0 0; font-size:14px; font-weight:600; }
   details { margin-top:12px; font-size:14px; color:var(--muted); }
   summary { cursor:pointer; }
   details textarea { margin:8px 0; }
   .hint { color:var(--muted); font-size:13px; margin:8px 0 0; }
   .top { display:flex; justify-content:space-between; align-items:center; }
   .hidden { display:none !important; }
+  .step { display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; border-radius:50%; background:var(--accent); color:var(--on); font-size:12px; font-weight:700; margin-right:6px; }
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); max-width:calc(100% - 32px); background:var(--text); color:var(--bg); padding:10px 16px; border-radius:8px; font-size:14px; font-weight:600; opacity:0; pointer-events:none; transition:opacity .2s; z-index:10; }
+  .toast.show { opacity:1; }
 </style>
 </head>
 <body>
@@ -62,9 +66,9 @@
 
   <div id="app" class="hidden">
     <section class="card">
-      <h2>บัญชีที่เชื่อมต่อ</h2>
+      <h2><span class="step">1</span>เพิ่มบัญชี GitHub</h2>
       <ul id="list"></ul>
-      <div class="row"><input id="tok" type="password" autocomplete="off" placeholder="GitHub token"><button class="primary" id="add"><svg><use href="#plus"/></svg>เพิ่ม</button></div>
+      <div class="row"><input id="tok" type="password" autocomplete="off" placeholder="วาง GitHub token ตรงนี้"><button class="primary" id="add"><svg><use href="#plus"/></svg>เพิ่ม</button></div>
       <details>
         <summary>มี Connector URL เดิมอยู่แล้ว</summary>
         <textarea id="base" spellcheck="false" placeholder="https://…/api/mcp?key=s1.…"></textarea>
@@ -73,21 +77,40 @@
     </section>
 
     <section class="card">
-      <h2>Connector URL (วางใน Claude)</h2>
-      <div class="row"><input id="url" type="password" readonly><button id="show" title="แสดง/ซ่อน"><svg><use href="#eye"/></svg></button><button id="copy"><svg><use href="#copy"/></svg>คัดลอก</button></div>
+      <h2><span class="step">2</span>คัดลอก Connector URL ไปวางใน Claude</h2>
+      <div class="row"><input id="url" type="password" readonly placeholder="ยังไม่มี URL — ทำข้อ 1 ก่อน"><button id="show" title="แสดง/ซ่อน" disabled><svg><use href="#eye"/></svg></button><button id="copy" class="primary" disabled><svg><use href="#copy"/></svg><span id="copyl">คัดลอก</span></button></div>
+      <div id="cmsg" role="status" aria-live="polite"></div>
       <p class="hint">เพิ่มหรือลบบัญชีแล้ว URL จะเปลี่ยน ต้องนำ URL ใหม่ไปแทนใน Claude</p>
     </section>
   </div>
 </main>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script>
 (function () {
   var $ = function (s) { return document.querySelector(s); };
   var KEY = sessionStorage.getItem('k') || '';
   var env = false;
+  var toastTimer, copyTimer;
 
   function say(t, k) { var m = $('#msg'); m.textContent = t || ''; m.className = k || ''; }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  // Message right under the copy button + a floating toast, so it is always visible on a phone
+  function note(t, k) {
+    var m = $('#cmsg'); m.textContent = t || ''; m.className = k || '';
+    var el = $('#toast'); el.textContent = t || '';
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2500);
+  }
+
+  function setUrl(u) {
+    $('#url').value = u || '';
+    $('#copy').disabled = !u;
+    $('#show').disabled = !u;
+  }
 
   async function post(body) {
     var r = await fetch('/api/setup', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY }, body: JSON.stringify(body) });
@@ -103,7 +126,7 @@
       return '<li><svg class="ok"><use href="#check"/></svg><span class="n">' + esc(a.name) + (a.default || a.name === 'default' ? ' <span class="e" style="color:var(--muted)">(Vercel)</span>' : '') +
         (a.error ? ' <span class="e">token ใช้ไม่ได้</span>' : '') + '</span><button data-rm="' + esc(a.name) + '"><svg><use href="#trash"/></svg>ลบ</button></li>';
     }).join('');
-    if (url) { $('#url').value = url; localStorage.setItem('gm_url', url); $('#base').value = url; }
+    if (url) { setUrl(url); localStorage.setItem('gm_url', url); $('#base').value = url; }
   }
 
   async function enter() {
@@ -119,7 +142,7 @@
         catch (e) { localStorage.removeItem('gm_url'); say('URL ที่บันทึกไว้ใช้ไม่ได้แล้ว: ' + e.message, 'err'); }
       }
       show([], '');
-      if (env) $('#url').value = location.origin + '/api/mcp?key=' + encodeURIComponent(KEY);
+      if (env) setUrl(location.origin + '/api/mcp?key=' + encodeURIComponent(KEY));
     } catch (e) {
       KEY = ''; sessionStorage.removeItem('k');
       $('#login').classList.remove('hidden'); $('#app').classList.add('hidden'); $('#out').classList.add('hidden');
@@ -135,6 +158,30 @@
     } catch (e) { say(e.message, 'err'); return false; }
   }
 
+  // Copy text. Order: modern clipboard API -> old execCommand trick -> let the user copy by hand.
+  function legacyCopy(text) {
+    return new Promise(function (resolve, reject) {
+      var t = document.createElement('textarea');
+      t.value = text;
+      t.setAttribute('readonly', '');
+      t.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;min-height:0;padding:0;border:0;opacity:0;font-size:16px;';
+      document.body.appendChild(t);
+      t.focus();
+      t.select();
+      try { t.setSelectionRange(0, text.length); } catch (e) {}
+      var ok = false;
+      try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(t);
+      if (ok) resolve(); else reject(new Error('copy failed'));
+    });
+  }
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).catch(function () { return legacyCopy(text); });
+    }
+    return legacyCopy(text);
+  }
+
   $('#go').onclick = function () { KEY = $('#key').value.trim(); if (KEY) enter(); };
   $('#key').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#go').click(); });
   $('#out').onclick = function () { sessionStorage.removeItem('k'); localStorage.removeItem('gm_url'); location.reload(); };
@@ -143,14 +190,14 @@
     var t = $('#tok').value.trim();
     if (!t) return say('วาง GitHub token ก่อน', 'err');
     var b = $('#add'); b.disabled = true;
-    if (await change({ add: [t] }, 'เพิ่มบัญชีแล้ว')) $('#tok').value = '';
+    if (await change({ add: [t] }, 'เพิ่มบัญชีแล้ว — ไปข้อ 2 เพื่อคัดลอก URL')) $('#tok').value = '';
     b.disabled = false;
   };
 
   $('#list').onclick = function (e) {
     var b = e.target.closest('button[data-rm]'); if (!b) return;
     var n = b.getAttribute('data-rm');
-    if (confirm('ลบบัญชี ' + n + ' ออกจาก connector?')) change({ remove: [n] }, 'ลบบัญชีแล้ว');
+    if (confirm('ลบบัญชี ' + n + ' ออกจาก connector?')) change({ remove: [n] }, 'ลบบัญชีแล้ว — URL เปลี่ยนแล้ว ต้องคัดลอกอันใหม่');
   };
 
   $('#load').onclick = async function () {
@@ -160,9 +207,23 @@
   };
 
   $('#show').onclick = function () { var f = $('#url'); f.type = f.type === 'password' ? 'text' : 'password'; };
+
   $('#copy').onclick = function () {
-    var f = $('#url'); if (!f.value) return say('ยังไม่มี URL', 'err');
-    navigator.clipboard.writeText(f.value).then(function () { say('คัดลอกแล้ว', 'good'); }, function () { f.type = 'text'; f.select(); say('กดคัดลอกเองจากช่อง', 'err'); });
+    var f = $('#url');
+    if (!f.value) return note('ยังไม่มี URL — เพิ่ม GitHub token ในข้อ 1 ก่อน', 'err');
+    copyText(f.value).then(function () {
+      note('คัดลอก URL แล้ว ไปวางใน Claude ได้เลย', 'good');
+      var l = $('#copyl'); l.textContent = 'คัดลอกแล้ว';
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(function () { l.textContent = 'คัดลอก'; }, 2000);
+    }, function () {
+      // Last resort: show the URL, select it all, and tell the user to copy by hand
+      f.type = 'text';
+      f.focus();
+      f.select();
+      try { f.setSelectionRange(0, f.value.length); } catch (e) {}
+      note('คัดลอกอัตโนมัติไม่ได้ — เลือก URL ไว้ให้แล้ว กดค้างที่ช่องแล้วเลือก "คัดลอก"', 'err');
+    });
   };
 
   if (KEY) enter();
