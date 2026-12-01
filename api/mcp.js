@@ -2,19 +2,16 @@
 // MCP server (Streamable HTTP, stateless, JSON responses) so an AI can work on GitHub through this site.
 
 const { accessKey, keyFromRequest, resolveAccounts, sleep } = require('../lib/auth');
-const { TOOLS, callTool } = require('../lib/tools_ext');
+const { TOOLS, forProfile, callTool } = require('../lib/tools_ext');
 
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+// Kept short on purpose: this text and the tool list go into the AI's context in every chat.
 const INSTRUCTIONS =
-  'GitHub file manager. Start a task with repo_brief (instruction files, top of HANDOFF, folder layout, latest builds in one call) instead of reading them one by one. Omit branch to use the default branch. write_files / edit_file / delete_files / move_file each make ONE commit, so batch related changes into a single call. ' +
-  'For a small change to a big file use edit_file (exact old_str -> new_str, several files per call) instead of resending the whole file with write_files. ' +
-  'To debug a failed build call get_run_log once; it returns the failed steps, error lines and log tail together. ' +
-  'To save quota: find things with search_code (grep: only matching lines come back; queries[] runs several searches in one call) and read only that part with read_file start_line/end_line; read several files in one read_file call with paths; ' +
-  'list_files rolls a big tree up by folder depth, so use path/glob/max_depth to look closer instead of listing everything. ' +
-  'To look inside a build output (e.g. the lifted source of a run), a release asset or a .zip/.tar.gz in the repo, use list_artifacts then archive (list / read / search) instead of downloading it into the chat. run_workflow starts a workflow by hand; rerun_run runs a finished run again. ' +
-  'read_file also takes ranges[] (several line ranges of several files) and around (the lines around where a text occurs); edit_file can replace lines by number (start_line/end_line, insert_after_line); write_files takes base64 for binary files; list_commits shows history and compare summarises a diff (patch=true for the diff text).';
+  'GitHub file manager. Start with repo_brief (instruction files, layout, latest builds in one call). Find with search_code (queries[] = several searches in one call), then read only that part with read_file (start_line/end_line, ranges[], around, paths[]). ' +
+  'Change files with edit_file (small changes) or write_files (new, whole or binary files); delete_files / move_file too. Each of these is ONE commit = ONE build, so batch related changes into one call. ' +
+  'Build failed: get_run_log once. Build output (artifact, release asset, .zip/.tar.gz): list_artifacts then archive, never into the chat. History: list_commits / compare. Builds: run_workflow / rerun_run. Omit branch for the default branch.';
 
-async function handleOne(msg, accounts) {
+async function handleOne(msg, accounts, profile) {
   const isNote = !msg || msg.id === undefined;
   const id = msg ? msg.id : null;
   const ok = result => ({ jsonrpc: '2.0', id, result });
@@ -29,13 +26,13 @@ async function handleOne(msg, accounts) {
       return ok({
         protocolVersion: VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'github-file-manager', version: '1.5.0' },
+        serverInfo: { name: 'github-file-manager', version: '1.6.0' },
         instructions: INSTRUCTIONS,
       });
     case 'ping':
       return ok({});
     case 'tools/list':
-      return ok({ tools: TOOLS.map(({ name, description, inputSchema, annotations }) => ({ name, description, inputSchema, annotations })) });
+      return ok({ tools: forProfile(TOOLS, profile).map(({ name, description, inputSchema, annotations }) => ({ name, description, inputSchema, annotations })) });
     case 'tools/call': {
       const r = await callTool(params.name, params.arguments, accounts);
       return r ? ok(r) : err(-32602, `Unknown tool: ${params.name}`);
@@ -68,12 +65,16 @@ module.exports = async function handler(req, res) {
     return res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
   }
 
+  // ?tools=core on the connector URL leaves rarely needed tools (create_repo, create_release, list_releases, list_repos, list_branches) out of the list to save context; they still work when called by name.
+  const tq = req.query && req.query.tools;
+  const profile = Array.isArray(tq) ? tq[0] : tq;
+
   try {
     if (Array.isArray(body)) {
-      const out = (await Promise.all(body.map(m => handleOne(m, auth.accounts)))).filter(Boolean);
+      const out = (await Promise.all(body.map(m => handleOne(m, auth.accounts, profile)))).filter(Boolean);
       return out.length ? res.status(200).json(out) : res.status(202).end();
     }
-    const out = await handleOne(body, auth.accounts);
+    const out = await handleOne(body, auth.accounts, profile);
     return out ? res.status(200).json(out) : res.status(202).end();
   } catch (e) {
     console.error('[mcp]', e && e.message);
