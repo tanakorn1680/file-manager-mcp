@@ -4,8 +4,6 @@
 const { accessKey, seal, unseal, extractKey, keyFromRequest, isAdminKey, sleep } = require('../lib/auth');
 const { createClient } = require('../lib/gh');
 
-const NAME_RE = /^[A-Za-z0-9._-]{1,32}$/;
-
 async function verify(accounts) {
   const out = [];
   for (const [name, token] of Object.entries(accounts)) {
@@ -61,18 +59,18 @@ module.exports = async function handler(req, res) {
 
     if (b.action === 'seal') {
       const accounts = baseAccounts(b.base);
+      // First time: carry the Vercel GITHUB_TOKEN along so one URL covers everything
+      if (!extractKey(b.base) && process.env.GITHUB_TOKEN) accounts.default = process.env.GITHUB_TOKEN;
       for (const n of Array.isArray(b.remove) ? b.remove : []) delete accounts[n];
-      const add = b.add && typeof b.add === 'object' ? b.add : {};
-      for (const [name, token] of Object.entries(add)) {
-        if (!NAME_RE.test(name)) throw new Error(`Invalid account name "${name}" (letters, digits, . _ - up to 32).`);
-        if (typeof token !== 'string' || token.trim().length < 20) throw new Error(`Token for "${name}" looks too short.`);
-        accounts[name] = token.trim();
+      for (const t of Array.isArray(b.add) ? b.add : []) {
+        const token = String(t || '').trim();
+        if (token.length < 20) throw new Error('token สั้นเกินไป');
+        let login;
+        try { login = (await createClient(token).whoami()).login; } catch (e) { throw new Error('token ใช้ไม่ได้: ' + e.message); }
+        accounts[login] = token; // named after the GitHub login; the same login again replaces its token
       }
-      if (!Object.keys(accounts).length) throw new Error('Add at least one GitHub token.');
-      const checked = await verify(accounts);
-      const bad = checked.filter(c => c.error);
-      if (bad.length) throw new Error(bad.map(c => `${c.name}: ${c.error}`).join(' | '));
-      return res.json({ ok: true, accounts: checked, url: `https://${host}/api/mcp?key=${seal(accounts)}` });
+      if (!Object.keys(accounts).length) throw new Error('ต้องมีอย่างน้อย 1 บัญชี');
+      return res.json({ ok: true, accounts: await verify(accounts), url: `https://${host}/api/mcp?key=${seal(accounts)}` });
     }
 
     return res.status(400).json({ ok: false, error: 'Unknown action' });

@@ -4,152 +4,78 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<title>GitHub MCP — ตั้งค่า</title>
+<title>GitHub MCP</title>
 <style>
-  :root {
-    --bg: #f4f5f7; --card: #ffffff; --text: #1b1f24; --muted: #5d6671; --line: #dfe3e8;
-    --accent: #1f6feb; --accent-text: #ffffff; --ok: #1a7f37; --bad: #cf222e; --code: #eef0f3;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0f1216; --card: #171b21; --text: #e6e9ed; --muted: #9aa4b0; --line: #2a3039;
-      --accent: #4c8dff; --accent-text: #0b0f14; --ok: #3fb950; --bad: #ff7b72; --code: #1e242c;
-    }
-  }
+  :root { --bg:#f4f5f7; --card:#fff; --text:#1b1f24; --muted:#5d6671; --line:#dfe3e8; --accent:#1f6feb; --on:#fff; --ok:#1a7f37; --bad:#cf222e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0f1216; --card:#171b21; --text:#e6e9ed; --muted:#9aa4b0; --line:#2a3039; --accent:#4c8dff; --on:#0b0f14; --ok:#3fb950; --bad:#ff7b72; } }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 -apple-system, "Segoe UI", "Noto Sans Thai", Sarabun, Roboto, sans-serif; }
-  main { max-width: 760px; margin: 0 auto; padding: 28px 16px 64px; }
-  header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
-  header svg { width: 28px; height: 28px; color: var(--accent); flex: none; }
-  h1 { font-size: 20px; margin: 0; }
-  header p { margin: 0; color: var(--muted); font-size: 13px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 14px; }
-  .card h2 { font-size: 15px; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
-  .card h2 svg { width: 18px; height: 18px; color: var(--muted); }
-  .hint { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
-  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
-  input, textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; }
-  input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  textarea { min-height: 64px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
-  .row { display: flex; gap: 8px; align-items: stretch; }
-  .row > input { flex: 1; min-width: 0; }
-  .grid2 { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
-  button { font: inherit; cursor: pointer; border-radius: 7px; border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 8px 13px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-  button svg { width: 16px; height: 16px; }
-  button:hover { border-color: var(--accent); }
-  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
-  button:disabled { opacity: .55; cursor: default; }
-  .actions { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
-  .list { margin: 10px 0 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 8px; }
-  .list:empty { display: none; }
-  .list li { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
-  .list li:last-child { border-bottom: 0; }
-  .list .name { font-weight: 600; }
-  .list .sub { color: var(--muted); font-size: 13px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .list li.gone .name, .list li.gone .sub { text-decoration: line-through; opacity: .55; }
-  .tag { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--code); color: var(--muted); }
-  .status { display: grid; gap: 6px; font-size: 14px; }
-  .status div { display: flex; gap: 8px; align-items: center; }
-  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
-  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
-  #msg { min-height: 20px; margin: 4px 0 12px; font-size: 14px; }
-  #msg.err { color: var(--bad); } #msg.good { color: var(--ok); }
-  ul.tools { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13.5px; }
-  ul.tools li { padding: 5px 0; border-bottom: 1px solid var(--line); display: flex; gap: 10px; }
-  ul.tools li:last-child { border-bottom: 0; }
-  ul.tools code { background: var(--code); padding: 1px 6px; border-radius: 5px; font-size: 12.5px; flex: none; align-self: flex-start; }
-  ul.tools span { color: var(--muted); }
-  .note { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
-  .note b { color: var(--text); font-weight: 600; }
-  .hidden { display: none !important; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 -apple-system,"Segoe UI","Noto Sans Thai",Sarabun,Roboto,sans-serif; }
+  main { max-width:560px; margin:0 auto; padding:24px 16px 56px; }
+  h1 { font-size:19px; margin:0 0 16px; display:flex; align-items:center; gap:10px; }
+  h1 svg { width:24px; height:24px; color:var(--accent); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:12px; }
+  h2 { font-size:14px; margin:0 0 10px; color:var(--muted); font-weight:600; }
+  input, textarea { width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:7px; background:var(--bg); color:var(--text); font:inherit; }
+  input:focus, textarea:focus { outline:2px solid var(--accent); outline-offset:-1px; }
+  textarea { min-height:60px; font:12.5px ui-monospace,Menlo,Consolas,monospace; }
+  .row { display:flex; gap:8px; }
+  .row > input { flex:1; min-width:0; }
+  button { font:inherit; cursor:pointer; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--text); padding:8px 12px; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
+  button svg { width:16px; height:16px; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:var(--on); font-weight:600; }
+  button:disabled { opacity:.55; }
+  ul { list-style:none; margin:0 0 12px; padding:0; border:1px solid var(--line); border-radius:8px; }
+  ul:empty::before { content:"ยังไม่มีบัญชี"; display:block; padding:10px 12px; color:var(--muted); font-size:14px; }
+  li { display:flex; align-items:center; gap:10px; padding:9px 12px; border-bottom:1px solid var(--line); }
+  li:last-child { border-bottom:0; }
+  li .n { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; font-weight:600; }
+  li .e { color:var(--bad); font-size:13px; font-weight:400; }
+  li svg.ok { width:16px; height:16px; color:var(--ok); }
+  #msg { min-height:22px; margin:0 0 10px; font-size:14px; }
+  #msg.err { color:var(--bad); } #msg.good { color:var(--ok); }
+  details { margin-top:12px; font-size:14px; color:var(--muted); }
+  summary { cursor:pointer; }
+  details textarea { margin:8px 0; }
+  .hint { color:var(--muted); font-size:13px; margin:8px 0 0; }
+  .top { display:flex; justify-content:space-between; align-items:center; }
+  .hidden { display:none !important; }
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <defs>
-    <symbol id="i-plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8zM12 18v4"/></symbol>
-    <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></symbol>
-    <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></symbol>
-    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
-    <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
-    <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
-    <symbol id="i-tool" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></symbol>
-    <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></symbol>
-    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
-    <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></symbol>
-  </defs>
-</svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8zM12 18v4"/></symbol>
+  <symbol id="copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
+</defs></svg>
 
 <main>
-  <header>
-    <svg><use href="#i-plug"/></svg>
-    <div>
-      <h1>GitHub MCP</h1>
-      <p>ช่องทางให้ AI ทำงานกับ GitHub ของคุณ</p>
-    </div>
-  </header>
-
+  <div class="top"><h1><svg><use href="#plug"/></svg>GitHub MCP</h1><button id="out" class="hidden">ออกจากระบบ</button></div>
   <div id="msg" role="status" aria-live="polite"></div>
 
-  <section class="card" id="loginCard">
-    <h2><svg><use href="#i-key"/></svg>เข้าสู่ระบบ</h2>
-    <p class="hint">ใส่ค่า ACCESS_KEY ที่ตั้งไว้ใน Vercel</p>
-    <div class="row">
-      <input id="keyIn" type="password" autocomplete="current-password" placeholder="ACCESS_KEY">
-      <button class="primary" id="loginBtn">เข้าสู่ระบบ</button>
-    </div>
+  <section class="card" id="login">
+    <h2>Access key</h2>
+    <div class="row"><input id="key" type="password" autocomplete="current-password" placeholder="ACCESS_KEY"><button class="primary" id="go">เข้าสู่ระบบ</button></div>
   </section>
 
-  <div id="main" class="hidden">
+  <div id="app" class="hidden">
     <section class="card">
-      <h2><svg><use href="#i-plug"/></svg>สถานะเซิร์ฟเวอร์</h2>
-      <div class="status" id="status"></div>
-    </section>
-
-    <section class="card" id="envCard">
-      <h2><svg><use href="#i-link"/></svg>Connector URL (ใช้ GITHUB_TOKEN จาก Vercel)</h2>
-      <p class="hint">วางลิงก์นี้ใน Claude ที่ Settings &rarr; Connectors &rarr; Add custom connector</p>
-      <div class="row">
-        <input id="envUrl" type="password" readonly>
-        <button data-show="envUrl" title="แสดง/ซ่อน"><svg><use href="#i-eye"/></svg></button>
-        <button data-copy="envUrl"><svg><use href="#i-copy"/></svg>คัดลอก</button>
-      </div>
+      <h2>บัญชีที่เชื่อมต่อ</h2>
+      <ul id="list"></ul>
+      <div class="row"><input id="tok" type="password" autocomplete="off" placeholder="GitHub token"><button class="primary" id="add"><svg><use href="#plus"/></svg>เพิ่ม</button></div>
+      <details>
+        <summary>มี Connector URL เดิมอยู่แล้ว</summary>
+        <textarea id="base" spellcheck="false" placeholder="https://…/api/mcp?key=s1.…"></textarea>
+        <button id="load">โหลดบัญชีจาก URL นี้</button>
+      </details>
     </section>
 
     <section class="card">
-      <h2><svg><use href="#i-user"/></svg>เพิ่ม GitHub token / หลายบัญชี</h2>
-      <p class="hint">token ที่เพิ่มจะถูกเข้ารหัสอยู่ใน Connector URL ที่สร้างให้ ไม่ถูกเก็บบนเซิร์ฟเวอร์</p>
-
-      <label for="baseIn">Connector URL เดิม (เว้นว่างถ้าสร้างใหม่ — วางเพื่อเพิ่ม/ลบบัญชีจากของเดิม)</label>
-      <textarea id="baseIn" spellcheck="false" placeholder="https://…/api/mcp?key=s1.…"></textarea>
-      <div class="actions"><button id="loadBtn"><svg><use href="#i-down"/></svg>โหลดบัญชีจาก URL นี้</button></div>
-
-      <ul class="list" id="accList"></ul>
-
-      <div class="grid2">
-        <div><label for="nameIn">ชื่อบัญชี</label><input id="nameIn" placeholder="main" maxlength="32" autocomplete="off"></div>
-        <div><label for="tokIn">GitHub token</label><input id="tokIn" type="password" placeholder="ghp_… หรือ github_pat_…" autocomplete="off"></div>
-      </div>
-      <div class="actions">
-        <button id="addBtn"><svg><use href="#i-plus"/></svg>เพิ่มในรายการ</button>
-        <button class="primary" id="sealBtn"><svg><use href="#i-key"/></svg>สร้าง Connector URL</button>
-      </div>
-
-      <div id="result" class="hidden">
-        <label for="outUrl">Connector URL ใหม่</label>
-        <div class="row">
-          <input id="outUrl" type="password" readonly>
-          <button data-show="outUrl" title="แสดง/ซ่อน"><svg><use href="#i-eye"/></svg></button>
-          <button data-copy="outUrl"><svg><use href="#i-copy"/></svg>คัดลอก</button>
-        </div>
-      </div>
-      <p class="note"><b>ใครมี URL นี้ = ใช้ token ได้</b> อย่าแชร์ ถ้าหลุดให้เปลี่ยนค่า ACCESS_KEY ใน Vercel แล้ว redeploy URL ทั้งหมดจะใช้ไม่ได้ทันที token ต้องมีสิทธิ์ repo และ workflow (ถ้าจะให้ AI ดู log ต้องมี Actions read)</p>
-    </section>
-
-    <section class="card">
-      <h2><svg><use href="#i-tool"/></svg>เครื่องมือที่ AI ใช้ได้</h2>
-      <ul class="tools" id="tools"></ul>
-      <p class="note">ไม่เปิดให้ AI: ลบ repo, เปลี่ยน private/public, ลบ release และไฟล์แนบ, อัปโหลดไฟล์ไบนารี</p>
+      <h2>Connector URL (วางใน Claude)</h2>
+      <div class="row"><input id="url" type="password" readonly><button id="show" title="แสดง/ซ่อน"><svg><use href="#eye"/></svg></button><button id="copy"><svg><use href="#copy"/></svg>คัดลอก</button></div>
+      <p class="hint">เพิ่มหรือลบบัญชีแล้ว URL จะเปลี่ยน ต้องนำ URL ใหม่ไปแทนใน Claude</p>
     </section>
   </div>
 </main>
@@ -158,125 +84,86 @@
 (function () {
   var $ = function (s) { return document.querySelector(s); };
   var KEY = sessionStorage.getItem('k') || '';
-  var existing = [];      // {name, login|error}
-  var pending = {};       // name -> token (not sent until "create")
-  var removed = {};       // name -> true
+  var env = false;
 
-  function say(text, kind) { var m = $('#msg'); m.textContent = text || ''; m.className = kind || ''; }
+  function say(t, k) { var m = $('#msg'); m.textContent = t || ''; m.className = k || ''; }
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
-  async function post(url, body) {
-    var r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY }, body: JSON.stringify(body) });
+  async function post(body) {
+    var r = await fetch('/api/setup', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY }, body: JSON.stringify(body) });
     var j = null;
-    try { j = await r.json(); } catch (e) { /* not json */ }
+    try { j = await r.json(); } catch (e) {}
     if (!j) throw new Error('เซิร์ฟเวอร์ตอบกลับผิดปกติ (HTTP ' + r.status + ')');
-    if (!r.ok || j.ok === false) throw new Error((j.error && j.error.message) || j.error || ('HTTP ' + r.status));
+    if (!r.ok || j.ok === false) throw new Error(j.error || ('HTTP ' + r.status));
     return j;
   }
 
-  function mask(t) { return t.length > 8 ? t.slice(0, 4) + '…' + t.slice(-4) : '••••'; }
-
-  function renderStatus(s) {
-    var rows = [];
-    rows.push('<div><span class="dot ok"></span>ACCESS_KEY ถูกต้อง</div>');
-    if (s.envToken && s.envLogin) rows.push('<div><span class="dot ok"></span>GITHUB_TOKEN ใน Vercel ใช้งานได้ (บัญชี ' + esc(s.envLogin) + ')</div>');
-    else if (s.envToken) rows.push('<div><span class="dot bad"></span>GITHUB_TOKEN ใน Vercel ใช้ไม่ได้: ' + esc(s.envError || 'ไม่ทราบสาเหตุ') + '</div>');
-    else rows.push('<div><span class="dot"></span>ยังไม่ได้ตั้ง GITHUB_TOKEN ใน Vercel (ใช้ส่วนเพิ่ม token ด้านล่างแทนได้)</div>');
-    $('#status').innerHTML = rows.join('');
-    $('#envCard').classList.toggle('hidden', !s.envToken);
-    $('#envUrl').value = location.origin + '/api/mcp?key=' + encodeURIComponent(KEY);
-  }
-
-  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-
-  function renderAccounts() {
-    var html = '';
-    existing.forEach(function (a) {
-      html += '<li class="' + (removed[a.name] ? 'gone' : '') + '"><span class="name">' + esc(a.name) + '</span>' +
-        '<span class="sub">' + (a.error ? 'token ใช้ไม่ได้: ' + esc(a.error) : esc(a.login)) + '</span>' +
-        '<button data-rm="' + esc(a.name) + '" data-kind="old"><svg><use href="#i-trash"/></svg>' + (removed[a.name] ? 'ยกเลิกลบ' : 'ลบ') + '</button></li>';
-    });
-    Object.keys(pending).forEach(function (n) {
-      html += '<li><span class="name">' + esc(n) + '</span><span class="sub">' + esc(mask(pending[n])) + '</span><span class="tag">ใหม่</span>' +
-        '<button data-rm="' + esc(n) + '" data-kind="new"><svg><use href="#i-trash"/></svg>เอาออก</button></li>';
-    });
-    $('#accList').innerHTML = html;
-  }
-
-  async function loadTools() {
-    try {
-      var r = await fetch('/api/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) });
-      var j = await r.json();
-      $('#tools').innerHTML = j.result.tools.map(function (t) {
-        var first = t.description.split('. ')[0].replace(/\.$/, '');
-        return '<li><code>' + esc(t.name) + '</code><span>' + esc(first) + '</span></li>';
-      }).join('');
-    } catch (e) { $('#tools').innerHTML = ''; }
+  function show(accounts, url) {
+    $('#list').innerHTML = accounts.map(function (a) {
+      return '<li><svg class="ok"><use href="#check"/></svg><span class="n">' + esc(a.name) + (a.default || a.name === 'default' ? ' <span class="e" style="color:var(--muted)">(Vercel)</span>' : '') +
+        (a.error ? ' <span class="e">token ใช้ไม่ได้</span>' : '') + '</span><button data-rm="' + esc(a.name) + '"><svg><use href="#trash"/></svg>ลบ</button></li>';
+    }).join('');
+    if (url) { $('#url').value = url; localStorage.setItem('gm_url', url); $('#base').value = url; }
   }
 
   async function enter() {
     try {
-      var s = await post('/api/setup', { action: 'status' });
+      var s = await post({ action: 'status' });
       sessionStorage.setItem('k', KEY);
-      $('#loginCard').classList.add('hidden');
-      $('#main').classList.remove('hidden');
+      env = s.envToken;
+      $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); $('#out').classList.remove('hidden');
       say('');
-      renderStatus(s);
-      loadTools();
+      var saved = localStorage.getItem('gm_url');
+      if (saved) {
+        try { show((await post({ action: 'inspect', base: saved })).accounts, saved); return; }
+        catch (e) { localStorage.removeItem('gm_url'); say('URL ที่บันทึกไว้ใช้ไม่ได้แล้ว: ' + e.message, 'err'); }
+      }
+      show([], '');
+      if (env) $('#url').value = location.origin + '/api/mcp?key=' + encodeURIComponent(KEY);
     } catch (e) {
       KEY = ''; sessionStorage.removeItem('k');
-      $('#loginCard').classList.remove('hidden');
-      $('#main').classList.add('hidden');
+      $('#login').classList.remove('hidden'); $('#app').classList.add('hidden'); $('#out').classList.add('hidden');
       say(e.message, 'err');
     }
   }
 
-  $('#loginBtn').onclick = function () { KEY = $('#keyIn').value.trim(); if (KEY) enter(); };
-  $('#keyIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#loginBtn').click(); });
+  async function change(extra, okText) {
+    say('กำลังตรวจสอบกับ GitHub…');
+    try {
+      var r = await post(Object.assign({ action: 'seal', base: localStorage.getItem('gm_url') || '' }, extra));
+      show(r.accounts, r.url); say(okText, 'good'); return true;
+    } catch (e) { say(e.message, 'err'); return false; }
+  }
 
-  $('#loadBtn').onclick = async function () {
-    var base = $('#baseIn').value.trim();
-    if (!base) return say('วาง Connector URL เดิมก่อน', 'err');
-    try { existing = (await post('/api/setup', { action: 'inspect', base: base })).accounts; removed = {}; renderAccounts(); say('โหลดบัญชีแล้ว ' + existing.length + ' บัญชี', 'good'); }
-    catch (e) { say(e.message, 'err'); }
+  $('#go').onclick = function () { KEY = $('#key').value.trim(); if (KEY) enter(); };
+  $('#key').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#go').click(); });
+  $('#out').onclick = function () { sessionStorage.removeItem('k'); localStorage.removeItem('gm_url'); location.reload(); };
+
+  $('#add').onclick = async function () {
+    var t = $('#tok').value.trim();
+    if (!t) return say('วาง GitHub token ก่อน', 'err');
+    var b = $('#add'); b.disabled = true;
+    if (await change({ add: [t] }, 'เพิ่มบัญชีแล้ว')) $('#tok').value = '';
+    b.disabled = false;
   };
 
-  $('#addBtn').onclick = function () {
-    var n = $('#nameIn').value.trim(), t = $('#tokIn').value.trim();
-    if (!/^[A-Za-z0-9._-]{1,32}$/.test(n)) return say('ชื่อบัญชีใช้ได้เฉพาะ a-z 0-9 . _ - (ไม่เกิน 32 ตัว)', 'err');
-    if (t.length < 20) return say('token สั้นเกินไป', 'err');
-    if (pending[n] || existing.some(function (a) { return a.name === n && !removed[a.name]; })) return say('มีชื่อบัญชีนี้อยู่แล้ว', 'err');
-    pending[n] = t; $('#nameIn').value = ''; $('#tokIn').value = ''; renderAccounts(); say('');
-  };
-
-  $('#accList').onclick = function (e) {
+  $('#list').onclick = function (e) {
     var b = e.target.closest('button[data-rm]'); if (!b) return;
     var n = b.getAttribute('data-rm');
-    if (b.getAttribute('data-kind') === 'new') delete pending[n]; else removed[n] = !removed[n];
-    renderAccounts();
+    if (confirm('ลบบัญชี ' + n + ' ออกจาก connector?')) change({ remove: [n] }, 'ลบบัญชีแล้ว');
   };
 
-  $('#sealBtn').onclick = async function () {
-    var btn = $('#sealBtn'); btn.disabled = true; say('กำลังตรวจสอบ token กับ GitHub…');
-    try {
-      var rm = Object.keys(removed).filter(function (n) { return removed[n]; });
-      var r = await post('/api/setup', { action: 'seal', base: $('#baseIn').value.trim(), add: pending, remove: rm });
-      $('#outUrl').value = r.url; $('#result').classList.remove('hidden');
-      $('#baseIn').value = r.url; existing = r.accounts; pending = {}; removed = {};
-      renderAccounts();
-      say('สร้างแล้ว: ' + r.accounts.map(function (a) { return a.name + ' (' + a.login + ')'; }).join(', '), 'good');
-    } catch (e) { say(e.message, 'err'); }
-    btn.disabled = false;
+  $('#load').onclick = async function () {
+    var u = $('#base').value.trim();
+    if (!u) return say('วาง Connector URL ก่อน', 'err');
+    try { show((await post({ action: 'inspect', base: u })).accounts, u); say('โหลดแล้ว', 'good'); } catch (e) { say(e.message, 'err'); }
   };
 
-  document.addEventListener('click', function (e) {
-    var c = e.target.closest('[data-copy]');
-    if (c) {
-      var el = document.getElementById(c.getAttribute('data-copy'));
-      navigator.clipboard.writeText(el.value).then(function () { say('คัดลอกแล้ว', 'good'); }, function () { el.type = 'text'; el.select(); say('กดคัดลอกเองจากช่อง', 'err'); });
-    }
-    var s = e.target.closest('[data-show]');
-    if (s) { var f = document.getElementById(s.getAttribute('data-show')); f.type = f.type === 'password' ? 'text' : 'password'; }
-  });
+  $('#show').onclick = function () { var f = $('#url'); f.type = f.type === 'password' ? 'text' : 'password'; };
+  $('#copy').onclick = function () {
+    var f = $('#url'); if (!f.value) return say('ยังไม่มี URL', 'err');
+    navigator.clipboard.writeText(f.value).then(function () { say('คัดลอกแล้ว', 'good'); }, function () { f.type = 'text'; f.select(); say('กดคัดลอกเองจากช่อง', 'err'); });
+  };
 
   if (KEY) enter();
 })();
