@@ -18,6 +18,7 @@
   input, textarea { width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:7px; background:var(--bg); color:var(--text); font:inherit; }
   input:focus, textarea:focus { outline:2px solid var(--accent); outline-offset:-1px; }
   textarea { min-height:60px; font:12.5px ui-monospace,Menlo,Consolas,monospace; }
+  #urlbox { margin-top:10px; word-break:break-all; min-height:96px; }
   .row { display:flex; gap:8px; }
   .row > input { flex:1; min-width:0; }
   button { font:inherit; cursor:pointer; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--text); padding:8px 12px; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
@@ -78,8 +79,10 @@
 
     <section class="card">
       <h2><span class="step">2</span>คัดลอก Connector URL ไปวางใน Claude</h2>
-      <div class="row"><input id="url" type="password" readonly autocomplete="off" placeholder="ยังไม่มี URL — ทำข้อ 1 ก่อน"><button id="show" title="แสดง/ซ่อน"><svg><use href="#eye"/></svg></button><button id="copy" class="primary"><svg><use href="#copy"/></svg><span id="copyl">คัดลอก</span></button></div>
+      <div class="row"><input id="url" type="password" readonly autocomplete="off" placeholder="ยังไม่มี URL — ทำข้อ 1 ก่อน"><button id="show" title="แสดง/ซ่อน URL เพื่อคัดลอกเอง"><svg><use href="#eye"/></svg></button><button id="copy" class="primary"><svg><use href="#copy"/></svg><span id="copyl">คัดลอก</span></button></div>
+      <textarea id="urlbox" class="hidden" readonly spellcheck="false" autocomplete="off"></textarea>
       <div id="cmsg" role="status" aria-live="polite"></div>
+      <p class="hint">ถ้าปุ่มคัดลอกไม่ทำงาน กดรูปตา จะมีกล่องแสดง URL เต็ม กดค้างที่กล่องแล้วเลือกคัดลอกได้</p>
       <p class="hint">เพิ่มหรือลบบัญชีแล้ว URL จะเปลี่ยน ต้องนำ URL ใหม่ไปแทนใน Claude</p>
     </section>
   </div>
@@ -103,11 +106,19 @@
     var el = $('#toast'); el.textContent = t || '';
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2500);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 3000);
   }
 
-  // The copy and eye buttons are never disabled; an empty URL is handled when they are pressed
-  function setUrl(u) { $('#url').value = u || ''; }
+  function setUrl(u) { $('#url').value = u || ''; $('#urlbox').value = u || ''; }
+
+  // Show the full URL in a box and select it, so it can always be copied by hand
+  function revealBox() {
+    var b = $('#urlbox');
+    b.classList.remove('hidden');
+    b.focus();
+    b.select();
+    try { b.setSelectionRange(0, b.value.length); } catch (e) {}
+  }
 
   async function post(body) {
     var r = await fetch('/api/setup', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY }, body: JSON.stringify(body) });
@@ -155,28 +166,32 @@
     } catch (e) { say(e.message, 'err'); return false; }
   }
 
-  // Copy text. Order: modern clipboard API -> old execCommand trick -> let the user copy by hand.
-  function legacyCopy(text) {
-    return new Promise(function (resolve, reject) {
-      var t = document.createElement('textarea');
-      t.value = text;
-      t.setAttribute('readonly', '');
-      t.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;min-height:0;padding:0;border:0;opacity:0;font-size:16px;';
-      document.body.appendChild(t);
-      t.focus();
-      t.select();
-      try { t.setSelectionRange(0, text.length); } catch (e) {}
-      var ok = false;
-      try { ok = document.execCommand('copy'); } catch (e) {}
-      document.body.removeChild(t);
-      if (ok) resolve(); else reject(new Error('copy failed'));
-    });
+  // Method A: old-style copy from a temporary textarea (works in most phone browsers).
+  // Must run synchronously inside the click, so it goes first.
+  function copyA(text) {
+    var t = document.createElement('textarea');
+    t.value = text;
+    t.setAttribute('readonly', '');
+    t.style.cssText = 'position:fixed;top:0;left:0;width:2em;height:2em;min-height:0;padding:0;border:0;opacity:0;font-size:16px;';
+    document.body.appendChild(t);
+    t.focus();
+    t.select();
+    try { t.setSelectionRange(0, text.length); } catch (e) {}
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(t);
+    return ok;
   }
-  function copyText(text) {
-    if (navigator.clipboard && window.isSecureContext) {
-      return navigator.clipboard.writeText(text).catch(function () { return legacyCopy(text); });
-    }
-    return legacyCopy(text);
+  // Method B: modern Clipboard API.
+  function copyB(text) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return false; });
+    return Promise.resolve(false);
+  }
+  function copied(how) {
+    note('คัดลอก URL แล้ว (วิธี ' + how + ') ไปวางใน Claude ได้เลย', 'good');
+    var l = $('#copyl'); l.textContent = 'คัดลอกแล้ว';
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(function () { l.textContent = 'คัดลอก'; }, 2000);
   }
 
   $('#go').onclick = function () { KEY = $('#key').value.trim(); if (KEY) enter(); };
@@ -203,27 +218,23 @@
     try { show((await post({ action: 'inspect', base: u })).accounts, u); say('โหลดแล้ว', 'good'); } catch (e) { say(e.message, 'err'); }
   };
 
+  // Eye button: show or hide the full URL box
   $('#show').onclick = function () {
-    var f = $('#url');
-    if (!f.value) return note('ยังไม่มี URL — เพิ่ม GitHub token ในข้อ 1 ก่อน', 'err');
-    f.type = f.type === 'password' ? 'text' : 'password';
+    if (!$('#url').value) return note('ยังไม่มี URL — เพิ่ม GitHub token ในข้อ 1 ก่อน', 'err');
+    var b = $('#urlbox');
+    if (b.classList.contains('hidden')) revealBox(); else b.classList.add('hidden');
   };
+  $('#urlbox').addEventListener('focus', function () { this.select(); });
+  $('#urlbox').addEventListener('click', function () { this.select(); });
 
   $('#copy').onclick = function () {
-    var f = $('#url');
-    if (!f.value) return note('ยังไม่มี URL — เพิ่ม GitHub token ในข้อ 1 ก่อน', 'err');
-    copyText(f.value).then(function () {
-      note('คัดลอก URL แล้ว ไปวางใน Claude ได้เลย', 'good');
-      var l = $('#copyl'); l.textContent = 'คัดลอกแล้ว';
-      clearTimeout(copyTimer);
-      copyTimer = setTimeout(function () { l.textContent = 'คัดลอก'; }, 2000);
-    }, function () {
-      // Last resort: show the URL, select it all, and tell the user to copy by hand
-      f.type = 'text';
-      f.focus();
-      f.select();
-      try { f.setSelectionRange(0, f.value.length); } catch (e) {}
-      note('คัดลอกอัตโนมัติไม่ได้ — เลือก URL ไว้ให้แล้ว กดค้างที่ช่องแล้วเลือก "คัดลอก"', 'err');
+    var text = $('#url').value;
+    if (!text) return note('ยังไม่มี URL — เพิ่ม GitHub token ในข้อ 1 ก่อน', 'err');
+    if (copyA(text)) return copied('1');
+    copyB(text).then(function (ok) {
+      if (ok) return copied('2');
+      revealBox();
+      note('คัดลอกอัตโนมัติไม่ได้ทั้ง 2 วิธี — เลือก URL ในกล่องไว้ให้แล้ว กดค้างแล้วเลือก "คัดลอก"', 'err');
     });
   };
 
