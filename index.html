@@ -1,614 +1,285 @@
 <!DOCTYPE html>
 <html lang="th">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#1a73e8" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <title>GitHub File Manager</title>
-  <link rel="stylesheet" href="style.css" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>GitHub MCP — ตั้งค่า</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #ffffff; --text: #1b1f24; --muted: #5d6671; --line: #dfe3e8;
+    --accent: #1f6feb; --accent-text: #ffffff; --ok: #1a7f37; --bad: #cf222e; --code: #eef0f3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1216; --card: #171b21; --text: #e6e9ed; --muted: #9aa4b0; --line: #2a3039;
+      --accent: #4c8dff; --accent-text: #0b0f14; --ok: #3fb950; --bad: #ff7b72; --code: #1e242c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 -apple-system, "Segoe UI", "Noto Sans Thai", Sarabun, Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 28px 16px 64px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  header svg { width: 28px; height: 28px; color: var(--accent); flex: none; }
+  h1 { font-size: 20px; margin: 0; }
+  header p { margin: 0; color: var(--muted); font-size: 13px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 14px; }
+  .card h2 { font-size: 15px; margin: 0 0 4px; display: flex; align-items: center; gap: 8px; }
+  .card h2 svg { width: 18px; height: 18px; color: var(--muted); }
+  .hint { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+  input, textarea { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; }
+  input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  textarea { min-height: 64px; resize: vertical; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+  .row { display: flex; gap: 8px; align-items: stretch; }
+  .row > input { flex: 1; min-width: 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+  button { font: inherit; cursor: pointer; border-radius: 7px; border: 1px solid var(--line); background: var(--card); color: var(--text); padding: 8px 13px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  button svg { width: 16px; height: 16px; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  button:disabled { opacity: .55; cursor: default; }
+  .actions { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .list { margin: 10px 0 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 8px; }
+  .list:empty { display: none; }
+  .list li { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+  .list li:last-child { border-bottom: 0; }
+  .list .name { font-weight: 600; }
+  .list .sub { color: var(--muted); font-size: 13px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .list li.gone .name, .list li.gone .sub { text-decoration: line-through; opacity: .55; }
+  .tag { font-size: 11px; padding: 1px 7px; border-radius: 99px; background: var(--code); color: var(--muted); }
+  .status { display: grid; gap: 6px; font-size: 14px; }
+  .status div { display: flex; gap: 8px; align-items: center; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex: none; }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); }
+  #msg { min-height: 20px; margin: 4px 0 12px; font-size: 14px; }
+  #msg.err { color: var(--bad); } #msg.good { color: var(--ok); }
+  ul.tools { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13.5px; }
+  ul.tools li { padding: 5px 0; border-bottom: 1px solid var(--line); display: flex; gap: 10px; }
+  ul.tools li:last-child { border-bottom: 0; }
+  ul.tools code { background: var(--code); padding: 1px 6px; border-radius: 5px; font-size: 12.5px; flex: none; align-self: flex-start; }
+  ul.tools span { color: var(--muted); }
+  .note { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  .note b { color: var(--text); font-weight: 600; }
+  .hidden { display: none !important; }
+</style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8zM12 18v4"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M14 9l2 2"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-tool" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></symbol>
+  </defs>
+</svg>
 
-<!-- ── Screen: Repos ──────────────────────────────────────────────────────── -->
-<div id="screen-repos" class="screen active">
-  <div class="topbar">
-    <div class="topbar-title">GitHub File Manager</div>
-    <div class="topbar-actions">
-      <button class="icon-btn" id="btn-create-repo" title="New repository" aria-label="New repository">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 5v14M5 12h14"/>
-        </svg>
-      </button>
-      <button class="icon-btn" id="btn-refresh-repos" title="Refresh" aria-label="Refresh">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M23 4v6h-6M1 20v-6h6M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/>
-        </svg>
-      </button>
+<main>
+  <header>
+    <svg><use href="#i-plug"/></svg>
+    <div>
+      <h1>GitHub MCP</h1>
+      <p>ช่องทางให้ AI ทำงานกับ GitHub ของคุณ</p>
     </div>
-  </div>
-  <div class="search-wrap">
-    <div class="search-wrap-inner">
-      <span class="search-icon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
-        </svg>
-      </span>
-      <input type="search" id="repo-search" class="search-input" placeholder="Search repositories…" autocomplete="off" />
-    </div>
-  </div>
-  <div id="repo-list" class="list"></div>
-</div>
+  </header>
 
-<!-- ── Screen: Files ──────────────────────────────────────────────────────── -->
-<div id="screen-files" class="screen">
-  <div class="topbar">
-    <button class="icon-btn" id="btn-back-files" aria-label="Back">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M19 12H5M12 5l-7 7 7 7"/>
-      </svg>
-    </button>
-    <div class="topbar-title">
-      <span id="files-repo-name">Repo</span>
+  <div id="msg" role="status" aria-live="polite"></div>
+
+  <section class="card" id="loginCard">
+    <h2><svg><use href="#i-key"/></svg>เข้าสู่ระบบ</h2>
+    <p class="hint">ใส่ค่า ACCESS_KEY ที่ตั้งไว้ใน Vercel</p>
+    <div class="row">
+      <input id="keyIn" type="password" autocomplete="current-password" placeholder="ACCESS_KEY">
+      <button class="primary" id="loginBtn">เข้าสู่ระบบ</button>
     </div>
-    <div class="topbar-actions">
-      <div class="branch-wrap">
-        <button class="branch-btn" id="btn-branch">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M6 3v12M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm0 0v12"/>
-          </svg>
-          <span id="branch-label">main</span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="m6 9 6 6 6-6"/>
-          </svg>
-        </button>
-        <div class="dropdown-menu" id="branch-dropdown"></div>
+  </section>
+
+  <div id="main" class="hidden">
+    <section class="card">
+      <h2><svg><use href="#i-plug"/></svg>สถานะเซิร์ฟเวอร์</h2>
+      <div class="status" id="status"></div>
+    </section>
+
+    <section class="card" id="envCard">
+      <h2><svg><use href="#i-link"/></svg>Connector URL (ใช้ GITHUB_TOKEN จาก Vercel)</h2>
+      <p class="hint">วางลิงก์นี้ใน Claude ที่ Settings &rarr; Connectors &rarr; Add custom connector</p>
+      <div class="row">
+        <input id="envUrl" type="password" readonly>
+        <button data-show="envUrl" title="แสดง/ซ่อน"><svg><use href="#i-eye"/></svg></button>
+        <button data-copy="envUrl"><svg><use href="#i-copy"/></svg>คัดลอก</button>
       </div>
-      <button class="staged-commit-btn" id="btn-commit-staged" style="display:none" aria-label="Commit staged files">
-        Commit all
-        <span class="staged-badge" id="staged-badge" style="display:none"></span>
-      </button>
-      <button class="icon-btn" id="btn-go-releases" title="Releases" aria-label="Releases">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M20.5 7.3 12 2 3.5 7.3v9.4L12 22l8.5-5.3zM12 22V12M20.5 7.3 12 12 3.5 7.3"/>
-        </svg>
-      </button>
-      <button class="icon-btn" id="btn-select-mode" title="Select" aria-label="Select files">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M9 11l3 3L22 4M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>
-        </svg>
-      </button>
-    </div>
-  </div>
-  <div id="breadcrumb" class="breadcrumb"></div>
-  <div id="file-list" class="list"></div>
-  <button class="fab" id="fab-add" aria-label="Add">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-      <path d="M12 5v14M5 12h14"/>
-    </svg>
-  </button>
-  <div class="select-bar" id="select-bar">
-    <span class="select-count" id="select-count">0 selected</span>
-    <button class="btn btn-outline" id="btn-select-download">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px">
-        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/>
-      </svg>
-      Download
-    </button>
-    <button class="btn btn-danger" id="btn-select-delete">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px">
-        <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6m3 0V4a1 1 0 011-1h4a1 1 0 011 1v2"/>
-      </svg>
-      Delete
-    </button>
-    <button class="btn btn-ghost" id="btn-cancel-select">Cancel</button>
-  </div>
-</div>
+    </section>
 
-<!-- ── Screen: Editor ─────────────────────────────────────────────────────── -->
-<div id="screen-editor" class="screen">
-  <div class="editor-topbar">
-    <button class="icon-btn" id="btn-back-editor" aria-label="Back">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M19 12H5M12 5l-7 7 7 7"/>
-      </svg>
-    </button>
-    <span class="editor-title" id="editor-filename"></span>
-    <div class="editor-action-btns">
-      <button class="btn btn-stage" id="btn-stage-file">Stage</button>
-      <button class="btn btn-primary" id="btn-save-file" style="height:36px;padding:0 16px;font-size:14px">Commit now</button>
-    </div>
-  </div>
-  <textarea id="editor-textarea" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
-</div>
+    <section class="card">
+      <h2><svg><use href="#i-user"/></svg>เพิ่ม GitHub token / หลายบัญชี</h2>
+      <p class="hint">token ที่เพิ่มจะถูกเข้ารหัสอยู่ใน Connector URL ที่สร้างให้ ไม่ถูกเก็บบนเซิร์ฟเวอร์</p>
 
-<!-- ── Screen: Upload ─────────────────────────────────────────────────────── -->
-<div id="screen-upload" class="screen">
-  <div class="topbar">
-    <button class="icon-btn" id="btn-back-upload" aria-label="Back">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M19 12H5M12 5l-7 7 7 7"/>
-      </svg>
-    </button>
-    <div class="topbar-title" id="upload-screen-title">Upload Files</div>
-  </div>
-  <div style="padding:16px;flex:1;overflow-y:auto;">
-    <div class="upload-zone" id="upload-drop-zone">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
-      </svg>
-      <p id="upload-zone-text">Tap to select files</p>
-      <small id="upload-zone-sub">or drag & drop here</small>
-    </div>
-    <div id="upload-file-list" class="file-list-upload" style="display:none"></div>
-    <div id="upload-progress-wrap" style="display:none">
-      <div class="progress-phase-label" id="upload-progress-label-1">Reading ZIP</div>
-      <div class="progress-bar-wrap">
-        <div class="progress-bar" id="upload-progress-bar" style="width:0%"></div>
+      <label for="baseIn">Connector URL เดิม (เว้นว่างถ้าสร้างใหม่ — วางเพื่อเพิ่ม/ลบบัญชีจากของเดิม)</label>
+      <textarea id="baseIn" spellcheck="false" placeholder="https://…/api/mcp?key=s1.…"></textarea>
+      <div class="actions"><button id="loadBtn"><svg><use href="#i-down"/></svg>โหลดบัญชีจาก URL นี้</button></div>
+
+      <ul class="list" id="accList"></ul>
+
+      <div class="grid2">
+        <div><label for="nameIn">ชื่อบัญชี</label><input id="nameIn" placeholder="main" maxlength="32" autocomplete="off"></div>
+        <div><label for="tokIn">GitHub token</label><input id="tokIn" type="password" placeholder="ghp_… หรือ github_pat_…" autocomplete="off"></div>
       </div>
-      <div class="progress-phase-label" id="upload-progress-label-2" style="display:none">Uploading to GitHub</div>
-      <div class="progress-bar-wrap" id="upload-progress-wrap-2" style="display:none">
-        <div class="progress-bar" id="upload-progress-bar-2" style="width:0%"></div>
+      <div class="actions">
+        <button id="addBtn"><svg><use href="#i-plus"/></svg>เพิ่มในรายการ</button>
+        <button class="primary" id="sealBtn"><svg><use href="#i-key"/></svg>สร้าง Connector URL</button>
       </div>
-    </div>
-    <div class="commit-field-wrap" id="upload-commit-wrap" style="display:none">
-      <label class="field-label">Commit message</label>
-      <input type="text" id="upload-commit-msg" class="field" />
-    </div>
-    <div class="mt-2" id="upload-actions" style="display:none">
-      <button class="btn btn-primary" id="btn-do-upload" style="width:100%">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width:18px;height:18px">
-          <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
-        </svg>
-        <span id="btn-upload-label">Upload</span>
-      </button>
-    </div>
-  </div>
-  <input type="file" id="file-input-regular" multiple style="display:none" />
-  <input type="file" id="file-input-zip" accept=".zip" style="display:none" />
-</div>
 
-<!-- ── Screen: Releases ───────────────────────────────────────────────────── -->
-<div id="screen-releases" class="screen">
-  <div class="topbar">
-    <button class="icon-btn" id="btn-back-releases" aria-label="Back">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M19 12H5M12 5l-7 7 7 7"/>
-      </svg>
-    </button>
-    <div class="topbar-title">Releases</div>
-    <div class="topbar-actions">
-      <button class="icon-btn" id="btn-new-release" title="New release" aria-label="New release">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M12 5v14M5 12h14"/>
-        </svg>
-      </button>
-    </div>
-  </div>
-  <div id="releases-list" class="list"></div>
-</div>
-
-<!-- ── Screen: New Release ────────────────────────────────────────────────── -->
-<div id="screen-release-new" class="screen">
-  <div class="topbar">
-    <button class="icon-btn" id="btn-back-release-new" aria-label="Back">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M19 12H5M12 5l-7 7 7 7"/>
-      </svg>
-    </button>
-    <div class="topbar-title">New Release</div>
-  </div>
-  <div style="padding:16px;flex:1;overflow-y:auto;">
-    <label class="field-label">Tag</label>
-    <input type="text" id="release-new-tag" class="field" placeholder="v1.0" />
-    <label class="field-label mt-2">Name</label>
-    <input type="text" id="release-new-name" class="field" placeholder="Release name" />
-    <label class="field-label mt-2">Description</label>
-    <textarea id="release-new-body" class="field" rows="4" placeholder="Optional description"></textarea>
-    <label class="checkbox-row mt-2">
-      <input type="checkbox" id="release-new-draft" /> Draft
-    </label>
-    <label class="checkbox-row">
-      <input type="checkbox" id="release-new-prerelease" /> Pre-release
-    </label>
-    <div class="mt-2">
-      <button class="btn btn-primary" id="btn-create-release" style="width:100%">Create release</button>
-    </div>
-  </div>
-</div>
-
-<!-- ── Screen: Release Detail ─────────────────────────────────────────────── -->
-<div id="screen-release-detail" class="screen">
-  <div class="topbar">
-    <button class="icon-btn" id="btn-back-release-detail" aria-label="Back">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M19 12H5M12 5l-7 7 7 7"/>
-      </svg>
-    </button>
-    <div class="topbar-title" id="release-detail-title">Release</div>
-    <div class="topbar-actions">
-      <button class="icon-btn" id="btn-delete-release" title="Delete release" aria-label="Delete release">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M3 6h18M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2m3 0v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6h14z"/>
-        </svg>
-      </button>
-    </div>
-  </div>
-  <div style="padding:16px;flex:1;overflow-y:auto;">
-    <div id="release-detail-meta" style="margin-bottom:16px;"></div>
-
-    <div class="upload-zone" id="release-asset-drop-zone">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
-      </svg>
-      <p>Tap to select a file to attach</p>
-      <small id="release-asset-limit-note">up to ~3.5MB per file (server limit) — larger files: use Termux/gh CLI</small>
-    </div>
-    <input type="file" id="release-asset-input" style="display:none" />
-
-    <div id="release-asset-progress-wrap" style="display:none">
-      <div class="progress-phase-label" id="release-asset-progress-label">Uploading…</div>
-      <div class="progress-bar-wrap">
-        <div class="progress-bar" id="release-asset-progress-bar" style="width:0%"></div>
-      </div>
-    </div>
-
-    <div id="release-assets-list" style="margin-top:16px;"></div>
-  </div>
-</div>
-
-<!-- ══════════════════════════════════════════════════════════════════════════
-     OVERLAYS
-     ════════════════════════════════════════════════════════════════════════ -->
-
-<!-- FAB Menu Sheet -->
-<div class="overlay" id="overlay-fab">
-  <div class="sheet">
-    <div class="sheet-handle"></div>
-    <div class="sheet-title" id="fab-sheet-path">Actions</div>
-    <div class="sheet-item" id="fab-upload-files">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
-      </svg>
-      Upload Files
-    </div>
-    <div class="sheet-item" id="fab-upload-zip">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/>
-      </svg>
-      Upload ZIP
-    </div>
-    <div class="sheet-item" id="fab-new-file">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/>
-      </svg>
-      New File
-    </div>
-    <div class="sheet-item" id="fab-new-folder">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M22 19a2 2 0 01-2 2H4a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3h9a2 2 0 012 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/>
-      </svg>
-      New Folder
-    </div>
-    <div style="height: env(safe-area-inset-bottom, 8px)"></div>
-  </div>
-</div>
-
-<!-- File Action Sheet -->
-<div class="overlay" id="overlay-file-action">
-  <div class="sheet">
-    <div class="sheet-handle"></div>
-    <div class="sheet-title" id="action-file-name">file.txt</div>
-    <div class="sheet-item" id="action-open">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
-      </svg>
-      Open
-    </div>
-    <div class="sheet-item" id="action-edit">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
-      </svg>
-      Edit
-    </div>
-    <div class="sheet-item" id="action-download">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
-      </svg>
-      Download
-    </div>
-    <div class="sheet-item" id="action-rename">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M17 3a2.828 2.828 0 114 4L7.5 20.5 2 22l1.5-5.5L17 3z"/>
-      </svg>
-      Rename
-    </div>
-    <div class="sheet-sep"></div>
-    <div class="sheet-item danger" id="action-delete">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6m3 0V4a1 1 0 011-1h4a1 1 0 011 1v2"/>
-      </svg>
-      Delete
-    </div>
-    <div style="height: env(safe-area-inset-bottom, 8px)"></div>
-  </div>
-</div>
-
-<!-- Rename Dialog -->
-<div class="overlay center" id="overlay-rename">
-  <div class="dialog">
-    <div class="dialog-title">Rename</div>
-    <div class="dialog-body">
-      <label class="field-label">New name</label>
-      <input type="text" id="rename-input" class="field" autocorrect="off" autocapitalize="off" />
-    </div>
-    <div class="dialog-actions">
-      <button class="btn btn-outline" id="btn-rename-cancel">Cancel</button>
-      <button class="btn btn-primary" id="btn-rename-confirm">Rename</button>
-    </div>
-  </div>
-</div>
-
-<!-- New File Dialog -->
-<div class="overlay center" id="overlay-new-file">
-  <div class="dialog">
-    <div class="dialog-title">New File</div>
-    <div class="dialog-body">
-      <label class="field-label">File name</label>
-      <input type="text" id="new-file-input" class="field" autocorrect="off" autocapitalize="off" placeholder="example.html" />
-    </div>
-    <div class="dialog-actions">
-      <button class="btn btn-outline" id="btn-new-file-cancel">Cancel</button>
-      <button class="btn btn-primary" id="btn-new-file-confirm">Create</button>
-    </div>
-  </div>
-</div>
-
-<!-- New Folder Dialog -->
-<div class="overlay center" id="overlay-new-folder">
-  <div class="dialog">
-    <div class="dialog-title">New Folder</div>
-    <div class="dialog-body">
-      <label class="field-label">Folder name</label>
-      <input type="text" id="new-folder-input" class="field" autocorrect="off" autocapitalize="off" placeholder="assets" />
-    </div>
-    <div class="dialog-actions">
-      <button class="btn btn-outline" id="btn-new-folder-cancel">Cancel</button>
-      <button class="btn btn-primary" id="btn-new-folder-confirm">Create</button>
-    </div>
-  </div>
-</div>
-
-<!-- Confirm Delete Dialog -->
-<div class="overlay center" id="overlay-confirm-delete">
-  <div class="dialog">
-    <div class="dialog-title" id="confirm-delete-title">Delete file?</div>
-    <div class="dialog-body" id="confirm-delete-body"></div>
-    <div class="dialog-actions">
-      <button class="btn btn-outline" id="btn-delete-cancel">Cancel</button>
-      <button class="btn btn-danger" id="btn-delete-confirm">Delete</button>
-    </div>
-  </div>
-</div>
-
-<!-- Generic confirm dialog — styled like the rest of the app (dark theme
-     included) rather than the browser's native confirm(), which ignores
-     page CSS entirely. Used anywhere a yes/no confirmation is needed
-     (release/asset deletion, etc.) via the appConfirm() helper in app.js. -->
-<div class="overlay center" id="overlay-app-confirm">
-  <div class="dialog">
-    <div class="dialog-title" id="app-confirm-title">Are you sure?</div>
-    <div class="dialog-body" id="app-confirm-body"></div>
-    <div class="dialog-actions">
-      <button class="btn btn-outline" id="btn-app-confirm-cancel">Cancel</button>
-      <button class="btn btn-danger" id="btn-app-confirm-ok">Confirm</button>
-    </div>
-  </div>
-</div>
-
-<!-- Commit Dialog (for editor save) -->
-<div class="overlay center" id="overlay-commit">
-  <div class="dialog">
-    <div class="dialog-title">Commit changes</div>
-    <div class="dialog-body">
-      <label class="field-label">Commit message</label>
-      <input type="text" id="commit-msg-input" class="field" />
-    </div>
-    <div class="dialog-actions">
-      <button class="btn btn-outline" id="btn-commit-cancel">Cancel</button>
-      <button class="btn btn-primary" id="btn-commit-confirm">Commit</button>
-    </div>
-  </div>
-</div>
-
-<!-- Repo Action Sheet -->
-<div class="overlay" id="overlay-repo-action">
-  <div class="sheet">
-    <div class="sheet-handle"></div>
-    <div class="sheet-title" id="repo-action-name">repo</div>
-    <div class="sheet-item" id="repo-action-open">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M5 12h14M12 5l7 7-7 7"/>
-      </svg>
-      Open
-    </div>
-    <div class="sheet-item" id="repo-action-visibility">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>
-      </svg>
-      Change Visibility
-    </div>
-    <div class="sheet-sep"></div>
-    <div class="sheet-item danger" id="repo-action-delete">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-        <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6m3 0V4a1 1 0 011-1h4a1 1 0 011 1v2"/>
-      </svg>
-      Delete Repository
-    </div>
-    <div style="height: env(safe-area-inset-bottom, 8px)"></div>
-  </div>
-</div>
-
-<!-- Edit Mode Sheet -->
-<div class="overlay" id="overlay-edit-mode">
-  <div class="sheet">
-    <div class="sheet-handle"></div>
-    <div class="sheet-title" id="edit-mode-repo-name">Edit</div>
-    <div class="sheet-item" id="edit-mode-quick">
-      <div class="edit-mode-icon">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/>
-          <path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/>
-        </svg>
-      </div>
-      <div class="edit-mode-info">
-        <span class="edit-mode-label">Quick Edit</span>
-        <span class="edit-mode-sub">แก้ทีละไฟล์ commit ทันที</span>
-      </div>
-    </div>
-    <div class="sheet-item" id="edit-mode-stage">
-      <div class="edit-mode-icon edit-mode-icon--stage">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M9 11l3 3L22 4"/>
-          <path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/>
-        </svg>
-      </div>
-      <div class="edit-mode-info">
-        <span class="edit-mode-label">Stage Mode</span>
-        <span class="edit-mode-sub">แก้หลายไฟล์ค้างไว้ commit ทีเดียว</span>
-      </div>
-    </div>
-    <div style="height: env(safe-area-inset-bottom, 8px)"></div>
-  </div>
-</div>
-
-<!-- Create Repo Dialog -->
-<div class="overlay center" id="overlay-create-repo">
-  <div class="dialog">
-    <div class="dialog-title">New Repository</div>
-    <div class="dialog-body">
-      <label class="field-label">Repository name <span style="color:var(--danger)">*</span></label>
-      <input type="text" id="create-repo-name" class="field" autocorrect="off" autocapitalize="off" placeholder="my-project" style="margin-bottom:14px" />
-      <label class="field-label">Description (optional)</label>
-      <input type="text" id="create-repo-desc" class="field" placeholder="Short description…" style="margin-bottom:14px" />
-      <div class="toggle-row">
-        <div class="toggle-info">
-          <span class="toggle-label">Private</span>
-          <span class="toggle-sub">Only you can see this repository</span>
+      <div id="result" class="hidden">
+        <label for="outUrl">Connector URL ใหม่</label>
+        <div class="row">
+          <input id="outUrl" type="password" readonly>
+          <button data-show="outUrl" title="แสดง/ซ่อน"><svg><use href="#i-eye"/></svg></button>
+          <button data-copy="outUrl"><svg><use href="#i-copy"/></svg>คัดลอก</button>
         </div>
-        <button class="toggle-btn" id="toggle-repo-private" aria-pressed="false">
-          <span class="toggle-knob"></span>
-        </button>
       </div>
-      <div class="toggle-row" style="margin-top:10px">
-        <div class="toggle-info">
-          <span class="toggle-label">Initialize with README</span>
-          <span class="toggle-sub">Creates a default branch immediately</span>
-        </div>
-        <button class="toggle-btn" id="toggle-repo-init" aria-pressed="true">
-          <span class="toggle-knob"></span>
-        </button>
-      </div>
-    </div>
-    <div class="dialog-actions">
-      <button class="btn btn-outline" id="btn-create-repo-cancel">Cancel</button>
-      <button class="btn btn-primary" id="btn-create-repo-confirm">Create</button>
-    </div>
+      <p class="note"><b>ใครมี URL นี้ = ใช้ token ได้</b> อย่าแชร์ ถ้าหลุดให้เปลี่ยนค่า ACCESS_KEY ใน Vercel แล้ว redeploy URL ทั้งหมดจะใช้ไม่ได้ทันที token ต้องมีสิทธิ์ repo และ workflow (ถ้าจะให้ AI ดู log ต้องมี Actions read)</p>
+    </section>
+
+    <section class="card">
+      <h2><svg><use href="#i-tool"/></svg>เครื่องมือที่ AI ใช้ได้</h2>
+      <ul class="tools" id="tools"></ul>
+      <p class="note">ไม่เปิดให้ AI: ลบ repo, เปลี่ยน private/public, ลบ release และไฟล์แนบ, อัปโหลดไฟล์ไบนารี</p>
+    </section>
   </div>
-</div>
+</main>
 
-<!-- Delete Repo Confirm Dialog -->
-<div class="overlay center" id="overlay-delete-repo">
-  <div class="dialog">
-    <div class="dialog-title" style="color:var(--danger)">Delete Repository</div>
-    <div class="dialog-body">
-      <p style="font-size:15px;margin-bottom:12px">This will permanently delete <strong id="delete-repo-name-label"></strong> and all its contents. <strong>This cannot be undone.</strong></p>
-      <label class="field-label">Type the repository name to confirm</label>
-      <input type="text" id="delete-repo-confirm-input" class="field" autocorrect="off" autocapitalize="off" placeholder="" />
-    </div>
-    <div class="dialog-actions">
-      <button class="btn btn-outline" id="btn-delete-repo-cancel">Cancel</button>
-      <button class="btn btn-danger" id="btn-delete-repo-confirm" disabled>Delete</button>
-    </div>
-  </div>
-</div>
+<script>
+(function () {
+  var $ = function (s) { return document.querySelector(s); };
+  var KEY = sessionStorage.getItem('k') || '';
+  var existing = [];      // {name, login|error}
+  var pending = {};       // name -> token (not sent until "create")
+  var removed = {};       // name -> true
 
-<!-- Unsaved Changes Dialog -->
-<div class="overlay center" id="overlay-unsaved">
-  <div class="dialog">
-    <div class="dialog-title">Unsaved changes</div>
-    <div class="dialog-body">
-      <p style="font-size:15px">You have unsaved changes in <strong id="unsaved-file-name"></strong>. What would you like to do?</p>
-    </div>
-    <div class="dialog-actions" style="flex-wrap:wrap;gap:8px">
-      <button class="btn btn-outline" id="btn-unsaved-discard">Discard</button>
-      <button class="btn btn-primary" id="btn-unsaved-save">Save &amp; Continue</button>
-    </div>
-  </div>
-</div>
+  function say(text, kind) { var m = $('#msg'); m.textContent = text || ''; m.className = kind || ''; }
 
-<!-- Visibility Dialog -->
-<div class="overlay center" id="overlay-visibility">
-  <div class="dialog">
-    <div class="dialog-title">Change Visibility</div>
-    <div class="dialog-body">
-      <p style="font-size:15px;margin-bottom:10px">
-        <strong id="vis-repo-name"></strong>
-      </p>
-      <p style="font-size:14px;color:var(--text-muted);margin-bottom:6px">
-        Current: <strong id="vis-current"></strong> → <strong id="vis-target"></strong>
-      </p>
-      <p style="font-size:13px;color:var(--text-muted)" id="vis-warning"></p>
-    </div>
-    <div class="dialog-actions">
-      <button class="btn btn-outline" id="btn-vis-cancel">Cancel</button>
-      <button class="btn" id="btn-vis-confirm">Confirm</button>
-    </div>
-  </div>
-</div>
+  async function post(url, body) {
+    var r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY }, body: JSON.stringify(body) });
+    var j = null;
+    try { j = await r.json(); } catch (e) { /* not json */ }
+    if (!j) throw new Error('เซิร์ฟเวอร์ตอบกลับผิดปกติ (HTTP ' + r.status + ')');
+    if (!r.ok || j.ok === false) throw new Error((j.error && j.error.message) || j.error || ('HTTP ' + r.status));
+    return j;
+  }
 
-<!-- Staged Commit Dialog -->
-<div class="overlay center" id="overlay-staged-commit">
-  <div class="dialog">
-    <div class="dialog-title">
-      Commit staged
-      <span class="dialog-staged-count" id="staged-commit-count">0</span>
-      file<span id="staged-count-plural">s</span>
-    </div>
-    <div class="dialog-body">
-      <ul id="staged-commit-file-list" class="staged-file-list"></ul>
-      <div class="commit-field-wrap" style="margin-top:12px">
-        <label class="field-label">Commit message</label>
-        <input type="text" id="staged-commit-msg" class="field" autocorrect="off" />
-      </div>
-    </div>
-    <div class="dialog-actions">
-      <button class="btn btn-outline" id="btn-staged-commit-cancel">Cancel</button>
-      <button class="btn btn-primary" id="btn-staged-commit-confirm">Commit</button>
-    </div>
-  </div>
-</div>
+  function mask(t) { return t.length > 8 ? t.slice(0, 4) + '…' + t.slice(-4) : '••••'; }
 
-<!-- Staged Back Guard Dialog (leaving repo with uncommitted staged files) -->
-<div class="overlay center" id="overlay-staged-back">
-  <div class="dialog">
-    <div class="dialog-title">Uncommitted staged changes</div>
-    <div class="dialog-body">
-      <p style="font-size:15px">You have <strong id="staged-back-count">0</strong> staged file(s) that haven't been committed yet. If you leave, they will be discarded.</p>
-    </div>
-    <div class="dialog-actions" style="flex-wrap:wrap;gap:8px">
-      <button class="btn btn-outline" id="btn-staged-back-discard">Discard &amp; Leave</button>
-      <button class="btn btn-primary" id="btn-staged-back-commit">Commit First</button>
-    </div>
-  </div>
-</div>
+  function renderStatus(s) {
+    var rows = [];
+    rows.push('<div><span class="dot ok"></span>ACCESS_KEY ถูกต้อง</div>');
+    if (s.envToken && s.envLogin) rows.push('<div><span class="dot ok"></span>GITHUB_TOKEN ใน Vercel ใช้งานได้ (บัญชี ' + esc(s.envLogin) + ')</div>');
+    else if (s.envToken) rows.push('<div><span class="dot bad"></span>GITHUB_TOKEN ใน Vercel ใช้ไม่ได้: ' + esc(s.envError || 'ไม่ทราบสาเหตุ') + '</div>');
+    else rows.push('<div><span class="dot"></span>ยังไม่ได้ตั้ง GITHUB_TOKEN ใน Vercel (ใช้ส่วนเพิ่ม token ด้านล่างแทนได้)</div>');
+    $('#status').innerHTML = rows.join('');
+    $('#envCard').classList.toggle('hidden', !s.envToken);
+    $('#envUrl').value = location.origin + '/api/mcp?key=' + encodeURIComponent(KEY);
+  }
 
-<!-- Toast -->
-<div id="toast"></div>
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
-<!-- JSZip CDN -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="app.js"></script>
+  function renderAccounts() {
+    var html = '';
+    existing.forEach(function (a) {
+      html += '<li class="' + (removed[a.name] ? 'gone' : '') + '"><span class="name">' + esc(a.name) + '</span>' +
+        '<span class="sub">' + (a.error ? 'token ใช้ไม่ได้: ' + esc(a.error) : esc(a.login)) + '</span>' +
+        '<button data-rm="' + esc(a.name) + '" data-kind="old"><svg><use href="#i-trash"/></svg>' + (removed[a.name] ? 'ยกเลิกลบ' : 'ลบ') + '</button></li>';
+    });
+    Object.keys(pending).forEach(function (n) {
+      html += '<li><span class="name">' + esc(n) + '</span><span class="sub">' + esc(mask(pending[n])) + '</span><span class="tag">ใหม่</span>' +
+        '<button data-rm="' + esc(n) + '" data-kind="new"><svg><use href="#i-trash"/></svg>เอาออก</button></li>';
+    });
+    $('#accList').innerHTML = html;
+  }
+
+  async function loadTools() {
+    try {
+      var r = await fetch('/api/mcp', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }) });
+      var j = await r.json();
+      $('#tools').innerHTML = j.result.tools.map(function (t) {
+        var first = t.description.split('. ')[0].replace(/\.$/, '');
+        return '<li><code>' + esc(t.name) + '</code><span>' + esc(first) + '</span></li>';
+      }).join('');
+    } catch (e) { $('#tools').innerHTML = ''; }
+  }
+
+  async function enter() {
+    try {
+      var s = await post('/api/setup', { action: 'status' });
+      sessionStorage.setItem('k', KEY);
+      $('#loginCard').classList.add('hidden');
+      $('#main').classList.remove('hidden');
+      say('');
+      renderStatus(s);
+      loadTools();
+    } catch (e) {
+      KEY = ''; sessionStorage.removeItem('k');
+      $('#loginCard').classList.remove('hidden');
+      $('#main').classList.add('hidden');
+      say(e.message, 'err');
+    }
+  }
+
+  $('#loginBtn').onclick = function () { KEY = $('#keyIn').value.trim(); if (KEY) enter(); };
+  $('#keyIn').addEventListener('keydown', function (e) { if (e.key === 'Enter') $('#loginBtn').click(); });
+
+  $('#loadBtn').onclick = async function () {
+    var base = $('#baseIn').value.trim();
+    if (!base) return say('วาง Connector URL เดิมก่อน', 'err');
+    try { existing = (await post('/api/setup', { action: 'inspect', base: base })).accounts; removed = {}; renderAccounts(); say('โหลดบัญชีแล้ว ' + existing.length + ' บัญชี', 'good'); }
+    catch (e) { say(e.message, 'err'); }
+  };
+
+  $('#addBtn').onclick = function () {
+    var n = $('#nameIn').value.trim(), t = $('#tokIn').value.trim();
+    if (!/^[A-Za-z0-9._-]{1,32}$/.test(n)) return say('ชื่อบัญชีใช้ได้เฉพาะ a-z 0-9 . _ - (ไม่เกิน 32 ตัว)', 'err');
+    if (t.length < 20) return say('token สั้นเกินไป', 'err');
+    if (pending[n] || existing.some(function (a) { return a.name === n && !removed[a.name]; })) return say('มีชื่อบัญชีนี้อยู่แล้ว', 'err');
+    pending[n] = t; $('#nameIn').value = ''; $('#tokIn').value = ''; renderAccounts(); say('');
+  };
+
+  $('#accList').onclick = function (e) {
+    var b = e.target.closest('button[data-rm]'); if (!b) return;
+    var n = b.getAttribute('data-rm');
+    if (b.getAttribute('data-kind') === 'new') delete pending[n]; else removed[n] = !removed[n];
+    renderAccounts();
+  };
+
+  $('#sealBtn').onclick = async function () {
+    var btn = $('#sealBtn'); btn.disabled = true; say('กำลังตรวจสอบ token กับ GitHub…');
+    try {
+      var rm = Object.keys(removed).filter(function (n) { return removed[n]; });
+      var r = await post('/api/setup', { action: 'seal', base: $('#baseIn').value.trim(), add: pending, remove: rm });
+      $('#outUrl').value = r.url; $('#result').classList.remove('hidden');
+      $('#baseIn').value = r.url; existing = r.accounts; pending = {}; removed = {};
+      renderAccounts();
+      say('สร้างแล้ว: ' + r.accounts.map(function (a) { return a.name + ' (' + a.login + ')'; }).join(', '), 'good');
+    } catch (e) { say(e.message, 'err'); }
+    btn.disabled = false;
+  };
+
+  document.addEventListener('click', function (e) {
+    var c = e.target.closest('[data-copy]');
+    if (c) {
+      var el = document.getElementById(c.getAttribute('data-copy'));
+      navigator.clipboard.writeText(el.value).then(function () { say('คัดลอกแล้ว', 'good'); }, function () { el.type = 'text'; el.select(); say('กดคัดลอกเองจากช่อง', 'err'); });
+    }
+    var s = e.target.closest('[data-show]');
+    if (s) { var f = document.getElementById(s.getAttribute('data-show')); f.type = f.type === 'password' ? 'text' : 'password'; }
+  });
+
+  if (KEY) enter();
+})();
+</script>
 </body>
 </html>

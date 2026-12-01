@@ -1,0 +1,77 @@
+'use strict';
+// MCP server (Streamable HTTP, stateless, JSON responses) so an AI can work on GitHub through this site.
+
+const { accessKey, keyFromRequest, resolveAccounts, sleep } = require('../lib/auth');
+const { TOOLS, callTool } = require('../lib/tools');
+
+const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+const INSTRUCTIONS =
+  'GitHub file manager. Omit branch to use the default branch. write_files / delete_files / move_file each make ONE commit, so batch related changes into a single call. ' +
+  'To debug a failed build call get_run_log once; it returns the failed steps, error lines and log tail together.';
+
+async function handleOne(msg, accounts) {
+  const isNote = !msg || msg.id === undefined;
+  const id = msg ? msg.id : null;
+  const ok = result => ({ jsonrpc: '2.0', id, result });
+  const err = (code, message) => ({ jsonrpc: '2.0', id, error: { code, message } });
+
+  if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return isNote ? null : err(-32600, 'Invalid Request');
+  if (isNote) return null; // notifications/initialized, notifications/cancelled, …
+
+  const params = msg.params || {};
+  switch (msg.method) {
+    case 'initialize':
+      return ok({
+        protocolVersion: VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS[0],
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: 'github-file-manager', version: '1.0.0' },
+        instructions: INSTRUCTIONS,
+      });
+    case 'ping':
+      return ok({});
+    case 'tools/list':
+      return ok({ tools: TOOLS.map(({ name, description, inputSchema, annotations }) => ({ name, description, inputSchema, annotations })) });
+    case 'tools/call': {
+      const r = await callTool(params.name, params.arguments, accounts);
+      return r ? ok(r) : err(-32602, `Unknown tool: ${params.name}`);
+    }
+    default:
+      return err(-32601, `Method not found: ${msg.method}`);
+  }
+}
+
+module.exports = async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return res.status(405).json({ error: 'Use POST (MCP Streamable HTTP).' });
+  }
+  if (!accessKey()) {
+    return res.status(500).json({ jsonrpc: '2.0', id: null, error: { code: -32002, message: 'ACCESS_KEY is not configured on the server (at least 16 characters).' } });
+  }
+  const auth = resolveAccounts(keyFromRequest(req));
+  if (!auth) {
+    await sleep(400);
+    return res.status(401).json({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Unauthorized' } });
+  }
+
+  let body = req.body;
+  if (typeof body === 'string') {
+    try { body = JSON.parse(body); } catch { body = null; }
+  }
+  if (body === null || body === undefined || typeof body !== 'object') {
+    return res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
+  }
+
+  try {
+    if (Array.isArray(body)) {
+      const out = (await Promise.all(body.map(m => handleOne(m, auth.accounts)))).filter(Boolean);
+      return out.length ? res.status(200).json(out) : res.status(202).end();
+    }
+    const out = await handleOne(body, auth.accounts);
+    return out ? res.status(200).json(out) : res.status(202).end();
+  } catch (e) {
+    console.error('[mcp]', e && e.message);
+    return res.status(500).json({ jsonrpc: '2.0', id: body.id === undefined ? null : body.id, error: { code: -32603, message: 'Internal error' } });
+  }
+};

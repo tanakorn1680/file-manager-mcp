@@ -1,5 +1,5 @@
 {
-  "rewrites": [
-    { "source": "/api/github", "destination": "/api/github" }
-  ]
+  "functions": {
+    "api/*.js": { "maxDuration": 30 }
+  }
 }
