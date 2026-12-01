@@ -8,7 +8,9 @@ const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const INSTRUCTIONS =
   'GitHub file manager. Omit branch to use the default branch. write_files / edit_file / delete_files / move_file each make ONE commit, so batch related changes into a single call. ' +
   'For a small change to a big file use edit_file (exact old_str -> new_str, several files per call) instead of resending the whole file with write_files. ' +
-  'To debug a failed build call get_run_log once; it returns the failed steps, error lines and log tail together.';
+  'To debug a failed build call get_run_log once; it returns the failed steps, error lines and log tail together. ' +
+  'To save quota: find things with search_code (grep: only matching lines come back) and read only that part with read_file start_line/end_line; read several files in one read_file call with paths; ' +
+  'list_files rolls a big tree up by folder depth, so use path/glob/max_depth to look closer instead of listing everything.';
 
 async function handleOne(msg, accounts) {
   const isNote = !msg || msg.id === undefined;
@@ -25,7 +27,7 @@ async function handleOne(msg, accounts) {
       return ok({
         protocolVersion: VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'github-file-manager', version: '1.1.0' },
+        serverInfo: { name: 'github-file-manager', version: '1.2.0' },
         instructions: INSTRUCTIONS,
       });
     case 'ping':
