@@ -10,7 +10,8 @@ const INSTRUCTIONS =
   'For a small change to a big file use edit_file (exact old_str -> new_str, several files per call) instead of resending the whole file with write_files. ' +
   'To debug a failed build call get_run_log once; it returns the failed steps, error lines and log tail together. ' +
   'To save quota: find things with search_code (grep: only matching lines come back; queries[] runs several searches in one call) and read only that part with read_file start_line/end_line; read several files in one read_file call with paths; ' +
-  'list_files rolls a big tree up by folder depth, so use path/glob/max_depth to look closer instead of listing everything.';
+  'list_files rolls a big tree up by folder depth, so use path/glob/max_depth to look closer instead of listing everything. ' +
+  'To look inside a build output (e.g. the lifted source of a run), a release asset or a .zip/.tar.gz in the repo, use list_artifacts then archive (list / read / search) instead of downloading it into the chat. run_workflow starts a workflow by hand; rerun_run runs a finished run again.';
 
 async function handleOne(msg, accounts) {
   const isNote = !msg || msg.id === undefined;
@@ -27,7 +28,7 @@ async function handleOne(msg, accounts) {
       return ok({
         protocolVersion: VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'github-file-manager', version: '1.3.0' },
+        serverInfo: { name: 'github-file-manager', version: '1.4.0' },
         instructions: INSTRUCTIONS,
       });
     case 'ping':
