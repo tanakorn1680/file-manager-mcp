@@ -2,11 +2,12 @@
 // MCP server (Streamable HTTP, stateless, JSON responses) so an AI can work on GitHub through this site.
 
 const { accessKey, keyFromRequest, resolveAccounts, sleep } = require('../lib/auth');
-const { TOOLS, callTool } = require('../lib/tools');
+const { TOOLS, callTool } = require('../lib/tools_ext');
 
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const INSTRUCTIONS =
-  'GitHub file manager. Omit branch to use the default branch. write_files / delete_files / move_file each make ONE commit, so batch related changes into a single call. ' +
+  'GitHub file manager. Omit branch to use the default branch. write_files / edit_file / delete_files / move_file each make ONE commit, so batch related changes into a single call. ' +
+  'For a small change to a big file use edit_file (exact old_str -> new_str, several files per call) instead of resending the whole file with write_files. ' +
   'To debug a failed build call get_run_log once; it returns the failed steps, error lines and log tail together.';
 
 async function handleOne(msg, accounts) {
@@ -24,7 +25,7 @@ async function handleOne(msg, accounts) {
       return ok({
         protocolVersion: VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'github-file-manager', version: '1.0.0' },
+        serverInfo: { name: 'github-file-manager', version: '1.1.0' },
         instructions: INSTRUCTIONS,
       });
     case 'ping':
