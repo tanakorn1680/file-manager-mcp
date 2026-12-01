@@ -6,119 +6,85 @@
 <meta name="robots" content="noindex, nofollow">
 <title>GitHub MCP</title>
 <style>
-  :root { --bg:#f4f5f7; --card:#fff; --text:#1b1f24; --muted:#5d6671; --line:#dfe3e8; --accent:#1f6feb; --on:#fff; --ok:#1a7f37; --bad:#cf222e; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#0f1216; --card:#171b21; --text:#e6e9ed; --muted:#9aa4b0; --line:#2a3039; --accent:#4c8dff; --on:#0b0f14; --ok:#3fb950; --bad:#ff7b72; } }
-  * { box-sizing: border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 -apple-system,"Segoe UI","Noto Sans Thai",Sarabun,Roboto,sans-serif; }
-  main { max-width:560px; margin:0 auto; padding:24px 16px 56px; }
-  h1 { font-size:19px; margin:0 0 16px; display:flex; align-items:center; gap:10px; }
-  h1 svg { width:24px; height:24px; color:var(--accent); }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; margin-bottom:12px; }
-  h2 { font-size:14px; margin:0 0 10px; color:var(--muted); font-weight:600; }
-  input, textarea { width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:7px; background:var(--bg); color:var(--text); font:inherit; }
+  :root { --bg:#f6f7f9; --card:#fff; --text:#16191d; --muted:#667085; --line:#e4e7ec; --accent:#2563eb; --on:#fff; --ok:#16803c; --bad:#c62828; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#0e1013; --card:#16191e; --text:#eceff3; --muted:#98a2b3; --line:#262b33; --accent:#5b8def; --on:#0b0e12; --ok:#4cc26e; --bad:#ff8a80; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 -apple-system,"Segoe UI","Noto Sans Thai",Sarabun,Roboto,sans-serif; }
+  main { max-width:520px; margin:0 auto; padding:28px 16px 56px; }
+  header { display:flex; justify-content:space-between; align-items:center; margin-bottom:20px; }
+  h1 { font-size:20px; font-weight:700; margin:0; }
+  h2 { font-size:15px; font-weight:600; margin:0 0 12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:18px; margin-bottom:14px; }
+  input, textarea { width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); font:inherit; }
   input:focus, textarea:focus { outline:2px solid var(--accent); outline-offset:-1px; }
-  textarea { min-height:60px; font:12.5px ui-monospace,Menlo,Consolas,monospace; }
-  #urlbox { margin-top:10px; word-break:break-all; min-height:96px; }
+  textarea { resize:none; font:13px/1.5 ui-monospace,Menlo,Consolas,monospace; word-break:break-all; }
+  button { font:inherit; font-weight:600; cursor:pointer; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--text); padding:0 16px; height:44px; white-space:nowrap; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:var(--on); }
+  button.full { width:100%; margin-top:10px; }
+  button.link { border:0; background:none; color:var(--muted); height:auto; padding:0; font-weight:500; font-size:14px; }
+  button.del { border:0; background:none; color:var(--muted); height:32px; padding:0 8px; font-weight:500; font-size:14px; }
+  button:disabled { opacity:.5; }
   .row { display:flex; gap:8px; }
-  .row > input { flex:1; min-width:0; }
-  button { font:inherit; cursor:pointer; border-radius:7px; border:1px solid var(--line); background:var(--card); color:var(--text); padding:8px 12px; display:inline-flex; align-items:center; gap:6px; white-space:nowrap; }
-  button svg { width:16px; height:16px; }
-  button.primary { background:var(--accent); border-color:var(--accent); color:var(--on); font-weight:600; }
-  button:disabled { opacity:.45; cursor:not-allowed; }
-  ul { list-style:none; margin:0 0 12px; padding:0; border:1px solid var(--line); border-radius:8px; }
-  ul:empty::before { content:"ยังไม่มีบัญชี"; display:block; padding:10px 12px; color:var(--muted); font-size:14px; }
-  li { display:flex; align-items:center; gap:10px; padding:9px 12px; border-bottom:1px solid var(--line); }
+  .row input { flex:1; min-width:0; }
+  ul { list-style:none; margin:0 0 12px; padding:0; }
+  ul:empty::before { content:"ยังไม่มีบัญชี"; display:block; padding:6px 0 10px; color:var(--muted); font-size:14px; }
+  li { display:flex; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); }
   li:last-child { border-bottom:0; }
+  li .dot { width:8px; height:8px; border-radius:50%; background:var(--ok); flex:none; }
+  li .dot.bad { background:var(--bad); }
   li .n { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; font-weight:600; }
-  li .e { color:var(--bad); font-size:13px; font-weight:400; }
-  li svg.ok { width:16px; height:16px; color:var(--ok); }
-  #msg { min-height:22px; margin:0 0 10px; font-size:14px; }
-  #msg.err, #cmsg.err { color:var(--bad); } #msg.good, #cmsg.good { color:var(--ok); }
-  #cmsg { min-height:22px; margin:10px 0 0; font-size:14px; font-weight:600; }
-  details { margin-top:12px; font-size:14px; color:var(--muted); }
-  summary { cursor:pointer; }
-  details textarea { margin:8px 0; }
-  .hint { color:var(--muted); font-size:13px; margin:8px 0 0; }
-  .top { display:flex; justify-content:space-between; align-items:center; }
+  li .t { color:var(--muted); font-weight:400; font-size:13px; }
+  .st { min-height:22px; margin:10px 0 0; font-size:14px; color:var(--muted); }
+  .st.err { color:var(--bad); } .st.good { color:var(--ok); }
+  .note { color:var(--muted); font-size:13px; margin:12px 0 0; }
+  details { margin-top:14px; }
+  summary { cursor:pointer; color:var(--muted); font-size:14px; }
+  details textarea { margin:10px 0; }
   .hidden { display:none !important; }
-  .step { display:inline-flex; align-items:center; justify-content:center; width:20px; height:20px; border-radius:50%; background:var(--accent); color:var(--on); font-size:12px; font-weight:700; margin-right:6px; }
-  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); max-width:calc(100% - 32px); background:var(--text); color:var(--bg); padding:10px 16px; border-radius:8px; font-size:14px; font-weight:600; opacity:0; pointer-events:none; transition:opacity .2s; z-index:10; }
-  .toast.show { opacity:1; }
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-  <symbol id="plug" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0V8zM12 18v4"/></symbol>
-  <symbol id="copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></symbol>
-  <symbol id="eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
-  <symbol id="trash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></symbol>
-  <symbol id="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></symbol>
-  <symbol id="plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol>
-</defs></svg>
-
 <main>
-  <div class="top"><h1><svg><use href="#plug"/></svg>GitHub MCP</h1><button id="out" class="hidden">ออกจากระบบ</button></div>
-  <div id="msg" role="status" aria-live="polite"></div>
+  <header><h1>GitHub MCP</h1><button id="out" class="link hidden">ออกจากระบบ</button></header>
 
   <section class="card" id="login">
-    <h2>Access key</h2>
-    <div class="row"><input id="key" type="password" autocomplete="current-password" placeholder="ACCESS_KEY"><button class="primary" id="go">เข้าสู่ระบบ</button></div>
+    <h2>เข้าสู่ระบบ</h2>
+    <div class="row"><input id="key" type="password" autocomplete="current-password" placeholder="Access key"><button class="primary" id="go">เข้า</button></div>
+    <div class="st" id="st0" role="status"></div>
   </section>
 
   <div id="app" class="hidden">
     <section class="card">
-      <h2><span class="step">1</span>เพิ่มบัญชี GitHub</h2>
+      <h2>บัญชี GitHub</h2>
       <ul id="list"></ul>
-      <div class="row"><input id="tok" type="password" autocomplete="off" placeholder="วาง GitHub token ตรงนี้"><button class="primary" id="add"><svg><use href="#plus"/></svg>เพิ่ม</button></div>
+      <div class="row"><input id="tok" type="password" autocomplete="off" placeholder="วาง token เพื่อเพิ่มบัญชี"><button class="primary" id="add">เพิ่ม</button></div>
+      <div class="st" id="st1" role="status"></div>
       <details>
-        <summary>มี Connector URL เดิมอยู่แล้ว</summary>
-        <textarea id="base" spellcheck="false" autocomplete="off" placeholder="https://…/api/mcp?key=s1.…"></textarea>
-        <button id="load">โหลดบัญชีจาก URL นี้</button>
+        <summary>ใช้ Connector URL เดิม</summary>
+        <textarea id="base" rows="3" spellcheck="false" autocomplete="off" placeholder="https://…/api/mcp?key=…"></textarea>
+        <button id="load">โหลดบัญชี</button>
       </details>
     </section>
 
     <section class="card">
-      <h2><span class="step">2</span>คัดลอก Connector URL ไปวางใน Claude</h2>
-      <div class="row"><input id="url" type="password" readonly autocomplete="off" placeholder="ยังไม่มี URL — ทำข้อ 1 ก่อน"><button id="show" title="แสดง/ซ่อน URL เพื่อคัดลอกเอง"><svg><use href="#eye"/></svg></button><button id="copy" class="primary"><svg><use href="#copy"/></svg><span id="copyl">คัดลอก</span></button></div>
-      <textarea id="urlbox" class="hidden" readonly spellcheck="false" autocomplete="off"></textarea>
-      <div id="cmsg" role="status" aria-live="polite"></div>
-      <p class="hint">ถ้าปุ่มคัดลอกไม่ทำงาน กดรูปตา จะมีกล่องแสดง URL เต็ม กดค้างที่กล่องแล้วเลือกคัดลอกได้</p>
-      <p class="hint">เพิ่มหรือลบบัญชีแล้ว URL จะเปลี่ยน ต้องนำ URL ใหม่ไปแทนใน Claude</p>
+      <h2>Connector URL</h2>
+      <textarea id="url" rows="4" readonly spellcheck="false" autocomplete="off" placeholder="ยังไม่มี URL — เพิ่มบัญชีด้านบนก่อน"></textarea>
+      <button class="primary full" id="copy">คัดลอก URL</button>
+      <div class="st" id="st2" role="status"></div>
+      <p class="note">เพิ่มหรือลบบัญชีแล้ว URL จะเปลี่ยน ต้องนำ URL ใหม่ไปแทนใน Claude</p>
     </section>
   </div>
 </main>
-
-<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script>
 (function () {
   var $ = function (s) { return document.querySelector(s); };
   var KEY = sessionStorage.getItem('k') || '';
   var env = false;
-  var toastTimer, copyTimer;
+  var copyTimer;
 
-  function say(t, k) { var m = $('#msg'); m.textContent = t || ''; m.className = k || ''; }
+  function say(id, t, k) { var m = $(id); m.textContent = t || ''; m.className = 'st' + (k ? ' ' + k : ''); }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-
-  // Message right under the copy button + a floating toast, so it is always visible on a phone
-  function note(t, k) {
-    var m = $('#cmsg'); m.textContent = t || ''; m.className = k || '';
-    var el = $('#toast'); el.textContent = t || '';
-    el.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 3000);
-  }
-
-  function setUrl(u) { $('#url').value = u || ''; $('#urlbox').value = u || ''; }
-
-  // Show the full URL in a box and select it, so it can always be copied by hand
-  function revealBox() {
-    var b = $('#urlbox');
-    b.classList.remove('hidden');
-    b.focus();
-    b.select();
-    try { b.setSelectionRange(0, b.value.length); } catch (e) {}
-  }
 
   async function post(body) {
     var r = await fetch('/api/setup', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY }, body: JSON.stringify(body) });
@@ -131,10 +97,13 @@
 
   function show(accounts, url) {
     $('#list').innerHTML = accounts.map(function (a) {
-      return '<li><svg class="ok"><use href="#check"/></svg><span class="n">' + esc(a.name) + (a.default || a.name === 'default' ? ' <span class="e" style="color:var(--muted)">(Vercel)</span>' : '') +
-        (a.error ? ' <span class="e">token ใช้ไม่ได้</span>' : '') + '</span><button data-rm="' + esc(a.name) + '"><svg><use href="#trash"/></svg>ลบ</button></li>';
+      var isEnv = a.default || a.name === 'default';
+      return '<li><span class="dot' + (a.error ? ' bad' : '') + '"></span><span class="n">' + esc(a.name) +
+        (isEnv ? ' <span class="t">(Vercel)</span>' : '') +
+        (a.error ? ' <span class="t" style="color:var(--bad)">token ใช้ไม่ได้</span>' : '') +
+        '</span><button class="del" data-rm="' + esc(a.name) + '">ลบ</button></li>';
     }).join('');
-    if (url) { setUrl(url); localStorage.setItem('gm_url', url); $('#base').value = url; }
+    if (url) { $('#url').value = url; localStorage.setItem('gm_url', url); $('#base').value = url; }
   }
 
   async function enter() {
@@ -143,55 +112,49 @@
       sessionStorage.setItem('k', KEY);
       env = s.envToken;
       $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); $('#out').classList.remove('hidden');
-      say('');
       var saved = localStorage.getItem('gm_url');
       if (saved) {
         try { show((await post({ action: 'inspect', base: saved })).accounts, saved); return; }
-        catch (e) { localStorage.removeItem('gm_url'); say('URL ที่บันทึกไว้ใช้ไม่ได้แล้ว: ' + e.message, 'err'); }
+        catch (e) { localStorage.removeItem('gm_url'); say('#st1', 'URL ที่บันทึกไว้ใช้ไม่ได้แล้ว: ' + e.message, 'err'); }
       }
       show([], '');
-      if (env) setUrl(location.origin + '/api/mcp?key=' + encodeURIComponent(KEY));
+      if (env) $('#url').value = location.origin + '/api/mcp?key=' + encodeURIComponent(KEY);
     } catch (e) {
       KEY = ''; sessionStorage.removeItem('k');
       $('#login').classList.remove('hidden'); $('#app').classList.add('hidden'); $('#out').classList.add('hidden');
-      say(e.message, 'err');
+      say('#st0', e.message, 'err');
     }
   }
 
   async function change(extra, okText) {
-    say('กำลังตรวจสอบกับ GitHub…');
+    say('#st1', 'กำลังตรวจสอบกับ GitHub…');
     try {
       var r = await post(Object.assign({ action: 'seal', base: localStorage.getItem('gm_url') || '' }, extra));
-      show(r.accounts, r.url); say(okText, 'good'); return true;
-    } catch (e) { say(e.message, 'err'); return false; }
+      show(r.accounts, r.url); say('#st1', okText, 'good'); return true;
+    } catch (e) { say('#st1', e.message, 'err'); return false; }
   }
 
-  // Method A: old-style copy from a temporary textarea (works in most phone browsers).
-  // Must run synchronously inside the click, so it goes first.
+  // Copy: old-style copy first (works in most phone browsers), then Clipboard API.
   function copyA(text) {
     var t = document.createElement('textarea');
     t.value = text;
     t.setAttribute('readonly', '');
     t.style.cssText = 'position:fixed;top:0;left:0;width:2em;height:2em;min-height:0;padding:0;border:0;opacity:0;font-size:16px;';
     document.body.appendChild(t);
-    t.focus();
-    t.select();
+    t.focus(); t.select();
     try { t.setSelectionRange(0, text.length); } catch (e) {}
     var ok = false;
     try { ok = document.execCommand('copy'); } catch (e) {}
     document.body.removeChild(t);
     return ok;
   }
-  // Method B: modern Clipboard API.
   function copyB(text) {
     if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return false; });
     return Promise.resolve(false);
   }
-  function copied(how) {
-    note('คัดลอก URL แล้ว (วิธี ' + how + ') ไปวางใน Claude ได้เลย', 'good');
-    var l = $('#copyl'); l.textContent = 'คัดลอกแล้ว';
-    clearTimeout(copyTimer);
-    copyTimer = setTimeout(function () { l.textContent = 'คัดลอก'; }, 2000);
+  function selectUrl() {
+    var u = $('#url'); u.focus(); u.select();
+    try { u.setSelectionRange(0, u.value.length); } catch (e) {}
   }
 
   $('#go').onclick = function () { KEY = $('#key').value.trim(); if (KEY) enter(); };
@@ -200,41 +163,41 @@
 
   $('#add').onclick = async function () {
     var t = $('#tok').value.trim();
-    if (!t) return say('วาง GitHub token ก่อน', 'err');
+    if (!t) return say('#st1', 'วาง GitHub token ก่อน', 'err');
     var b = $('#add'); b.disabled = true;
-    if (await change({ add: [t] }, 'เพิ่มบัญชีแล้ว — ไปข้อ 2 เพื่อคัดลอก URL')) $('#tok').value = '';
+    if (await change({ add: [t] }, 'เพิ่มบัญชีแล้ว คัดลอก URL ใหม่ไปใช้ใน Claude')) $('#tok').value = '';
     b.disabled = false;
   };
 
   $('#list').onclick = function (e) {
     var b = e.target.closest('button[data-rm]'); if (!b) return;
     var n = b.getAttribute('data-rm');
-    if (confirm('ลบบัญชี ' + n + ' ออกจาก connector?')) change({ remove: [n] }, 'ลบบัญชีแล้ว — URL เปลี่ยนแล้ว ต้องคัดลอกอันใหม่');
+    if (confirm('ลบบัญชี ' + n + ' ออกจาก connector?')) change({ remove: [n] }, 'ลบแล้ว คัดลอก URL ใหม่ไปใช้ใน Claude');
   };
 
   $('#load').onclick = async function () {
     var u = $('#base').value.trim();
-    if (!u) return say('วาง Connector URL ก่อน', 'err');
-    try { show((await post({ action: 'inspect', base: u })).accounts, u); say('โหลดแล้ว', 'good'); } catch (e) { say(e.message, 'err'); }
+    if (!u) return say('#st1', 'วาง Connector URL ก่อน', 'err');
+    try { show((await post({ action: 'inspect', base: u })).accounts, u); say('#st1', 'โหลดแล้ว', 'good'); } catch (e) { say('#st1', e.message, 'err'); }
   };
 
-  // Eye button: show or hide the full URL box
-  $('#show').onclick = function () {
-    if (!$('#url').value) return note('ยังไม่มี URL — เพิ่ม GitHub token ในข้อ 1 ก่อน', 'err');
-    var b = $('#urlbox');
-    if (b.classList.contains('hidden')) revealBox(); else b.classList.add('hidden');
-  };
-  $('#urlbox').addEventListener('focus', function () { this.select(); });
-  $('#urlbox').addEventListener('click', function () { this.select(); });
+  $('#url').addEventListener('focus', selectUrl);
+  $('#url').addEventListener('click', selectUrl);
 
   $('#copy').onclick = function () {
-    var text = $('#url').value;
-    if (!text) return note('ยังไม่มี URL — เพิ่ม GitHub token ในข้อ 1 ก่อน', 'err');
-    if (copyA(text)) return copied('1');
+    var text = $('#url').value, b = $('#copy');
+    if (!text) return say('#st2', 'ยังไม่มี URL — เพิ่มบัญชีด้านบนก่อน', 'err');
+    function done() {
+      b.textContent = 'คัดลอกแล้ว';
+      say('#st2', 'คัดลอกแล้ว ไปวางใน Claude ได้เลย', 'good');
+      clearTimeout(copyTimer);
+      copyTimer = setTimeout(function () { b.textContent = 'คัดลอก URL'; say('#st2', ''); }, 2500);
+    }
+    if (copyA(text)) return done();
     copyB(text).then(function (ok) {
-      if (ok) return copied('2');
-      revealBox();
-      note('คัดลอกอัตโนมัติไม่ได้ทั้ง 2 วิธี — เลือก URL ในกล่องไว้ให้แล้ว กดค้างแล้วเลือก "คัดลอก"', 'err');
+      if (ok) return done();
+      selectUrl();
+      say('#st2', 'คัดลอกอัตโนมัติไม่ได้ เลือก URL ไว้ให้แล้ว กดค้างแล้วเลือก "คัดลอก"', 'err');
     });
   };
 
