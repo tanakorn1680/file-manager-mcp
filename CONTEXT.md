@@ -72,6 +72,7 @@
 - **ยังไม่เคยเรียกบน GitHub จริง:** `archive` (ยังไม่มี artifact หรือ release asset ให้ลอง), `write_files` base64, `edit_file` ตามเลขบรรทัด, `run_workflow`, `rerun_run`, `compare` ที่ ref มี `/`, `compare` แบบ `patch=true`, การแบ่งหน้าของ `compare`
 - แคช tarball (`tarballUnpacked`), `slim.js` และ `?tools=core` ทดสอบกับ GitHub จำลองและเรียก handler ใน Node เท่านั้น ยังไม่ได้ยืนยันว่า instance จริงเก็บแคชข้ามคำสั่ง
 - จุดที่เสี่ยงที่สุด: ดาวน์โหลด artifact/release asset ที่ต้องตาม redirect 302 ไปยัง URL เซ็นของ GitHub (คาดว่า `fetch` ไม่ส่ง token ข้ามโฮสต์), รูปแบบ ref ที่มี `/` ใน `compare`, การแบ่งหน้าของ `compare`
+- แก้บน branch fix/brief-hint-account (ยังไม่ merge, ยังไม่ได้ทดสอบบน server จริง ทดสอบ logic ด้วย Node กับข้อมูลจำลองแล้ว): (1) `repo_brief` ลิงก์ "read more" ชี้ไปบรรทัดที่ตัดจริงเมื่อตัดด้วย max_chars (เดิมชี้ไปบรรทัด lines+1 ทำให้ข้ามบรรทัด) (2) ไม่ใส่ `account` = ใช้บัญชีที่ชื่อตรงกับเจ้าของใน `repo` ก่อน ไม่ตรงใช้บัญชีแรก
 - ถ้าเครื่องมือใดพังบน server จริง ให้แก้แล้วบันทึกไว้ที่นี่
 
 ## งานปัจจุบัน
