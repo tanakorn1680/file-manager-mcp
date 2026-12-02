@@ -1,7 +1,7 @@
 # CONTEXT.md — File-manager-VC
 
 อ่านไฟล์นี้ก่อนเริ่มงานทุกครั้ง (หรือเรียก `repo_brief` ซึ่งจะแสดงไฟล์นี้ให้เอง)
-อัปเดตล่าสุด: 2026-12-02 · เซิร์ฟเวอร์ MCP เวอร์ชัน 1.6.0
+อัปเดตล่าสุด: 2026-12-02 · เซิร์ฟเวอร์ MCP เวอร์ชัน 1.7.0
 
 ## repo นี้คืออะไร
 มี 2 ส่วนอยู่ใน repo เดียวกัน:
@@ -25,6 +25,7 @@
 | `tools_v2.js` | `search_code` (โหลด repo เป็น tarball ครั้งเดียว, `queries[]` ≤ 8), `repo_brief`, `withQuota` |
 | `tools_b.js` | `list_artifacts`, `archive`, `run_workflow`, `rerun_run` |
 | `tools_c.js` | `read_file` (ranges/around), `write_files` (base64), `list_commits`, `compare` |
+| `tools_git.js` | `restore_file`: กู้ไฟล์/โฟลเดอร์จาก branch, tag หรือ commit อื่นใน repo เดียวกัน ทำที่เซิร์ฟเวอร์ (Git Data API ชี้ไปที่ blob เดิม) เทียบเท่า `git checkout <ref> -- <path>` + commit + push ไม่ผ่านเนื้อไฟล์ทางแชท จึงไม่ติดเพดาน ~4 MB |
 | `tools_ext.js` | ประกอบรายการเครื่องมือทั้งหมด + `edit_file` (แทนที่ข้อความ หรือระบุเลขบรรทัด) |
 | `slim.js` | ย่อคำอธิบายเครื่องมือใน `tools/list` (ลดบริบทของ AI) + โปรไฟล์ `?tools=core` |
 
@@ -33,6 +34,7 @@
 - `tools_b`, `tools_c` และ `slim.js` โหลดใน try/catch: ถ้าไฟล์พัง เครื่องมือเดิมยังทำงาน (ถ้า `slim.js` พัง จะใช้คำอธิบายเดิมและส่งครบทุกเครื่องมือ)
 - คำอธิบายของเครื่องมือที่ระบุใน `DESC`/`PROPS` ของ `slim.js` ให้แก้ที่ `slim.js` ไม่ใช่ในไฟล์ของเครื่องมือเอง (`slim.js` ไม่แตะชื่อ, พารามิเตอร์, ชนิด หรือ `run()`)
 - หลักการเพิ่มของใหม่: เพิ่มเป็นไฟล์ใหม่แบบเสริม ไม่แก้ของเดิมถ้าไม่จำเป็น ให้ของเดิมเป็น fallback
+- บทเรียน 2026-12-02: commit 7059719 เขียน `edit_file` ใน `tools_ext.js` ใหม่ทั้งก้อนและใช้ตัวแปร `REPO`/`WR` ที่ไฟล์นี้ไม่ได้ประกาศ เซิร์ฟเวอร์จึงตอบ 500 (ย้อนกลับด้วย 9a1d139) ถ้าจะเพิ่มเครื่องมือ: เพิ่มไฟล์ใหม่ + `require` ใน try/catch + ใส่ในอาร์เรย์ `OWN` เท่านั้น ห้ามเขียนโค้ดเดิมในไฟล์นี้ใหม่
 
 ## เครื่องมือที่ AI ใช้ได้ (ตัวเชื่อม "A")
 **เริ่มงานใหม่:** `repo_brief` ครั้งเดียว (CONTEXT.md/AGENTS.md/CLAUDE.md, ส่วนบนของ HANDOFF หรือ README, โครงโฟลเดอร์, build ล่าสุด 3 รอบ)
@@ -46,6 +48,7 @@
 **แก้/เขียน (1 call = 1 commit = 1 build ให้รวมหลายไฟล์ใน call เดียว)**
 - `edit_file`: แก้เฉพาะจุด (`old_str`→`new_str`) หรือระบุบรรทัด (`start_line`/`end_line`/`insert_after_line`, ใส่ `expect` กันเลขเพี้ยน)
 - `write_files`: เขียนทั้งไฟล์ (`content` ข้อความ หรือ `base64` ไฟล์ไบนารี; รวมไม่เกิน ~4 MB ต่อ call)
+- `restore_file`: `repo`, `path` (ไฟล์หรือโฟลเดอร์), `from_ref` (branch/tag/commit sha) เช่นหา commit ที่ไฟล์ยังดีด้วย `list_commits path=engine.py` แล้วส่ง sha เป็น `from_ref`; `branch` (ปลายทาง, ค่าเริ่มต้น = default), `to_path` (คัดลอกไปที่อื่น), `dry_run` (ดูก่อนไม่ commit); ไม่ commit ถ้าไฟล์เหมือนกันอยู่แล้ว; commit ปกติเท่านั้น ไม่ force push
 - `delete_files`, `move_file`, `create_branch`, `create_repo`, `create_release`
 
 **Build / ผลลัพธ์**
@@ -72,6 +75,7 @@
 - **ยังไม่เคยเรียกบน GitHub จริง:** `archive` (ยังไม่มี artifact หรือ release asset ให้ลอง), `write_files` base64, `edit_file` ตามเลขบรรทัด, `run_workflow`, `rerun_run`, `compare` ที่ ref มี `/`, `compare` แบบ `patch=true`, การแบ่งหน้าของ `compare`
 - แคช tarball (`tarballUnpacked`), `slim.js` และ `?tools=core` ทดสอบกับ GitHub จำลองและเรียก handler ใน Node เท่านั้น ยังไม่ได้ยืนยันว่า instance จริงเก็บแคชข้ามคำสั่ง
 - จุดที่เสี่ยงที่สุด: ดาวน์โหลด artifact/release asset ที่ต้องตาม redirect 302 ไปยัง URL เซ็นของ GitHub (คาดว่า `fetch` ไม่ส่ง token ข้ามโฮสต์), รูปแบบ ref ที่มี `/` ใน `compare`, การแบ่งหน้าของ `compare`
+- `restore_file` (v1.7.0): ทดสอบกับ GitHub จำลองในหน่วยความจำ (มี blob/tree/commit/ref จริงแบบ git) 26 กรณี ผ่านหมด: ไฟล์ใหญ่ ~100 KB, sha เต็ม/สั้น, branch ที่มี `/`, โฟลเดอร์, `to_path` พร้อมคง mode 755, `dry_run`, ไฟล์เหมือนเดิมไม่ commit, มีคน push แทรกแล้ว retry, กรณี error **ยังไม่เคยเรียกบน GitHub จริง** (ความเสี่ยงที่เหลือ: รูปแบบ ref ที่มี `/` และ annotated tag บน API จริง)
 - ถ้าเครื่องมือใดพังบน server จริง ให้แก้แล้วบันทึกไว้ที่นี่
 
 ## งานปัจจุบัน

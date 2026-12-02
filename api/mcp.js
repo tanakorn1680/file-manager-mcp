@@ -9,7 +9,7 @@ const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const INSTRUCTIONS =
   'GitHub file manager. Start with repo_brief (instruction files, layout, latest builds in one call). Find with search_code (queries[] = several searches in one call), then read only that part with read_file (start_line/end_line, ranges[], around, paths[]). ' +
   'Change files with edit_file (small changes) or write_files (new, whole or binary files); delete_files / move_file too. Each of these is ONE commit = ONE build, so batch related changes into one call. ' +
-  'Build failed: get_run_log once. Build output (artifact, release asset, .zip/.tar.gz): list_artifacts then archive, never into the chat. History: list_commits / compare. Builds: run_workflow / rerun_run. Omit branch for the default branch.';
+  'Build failed: get_run_log once. Build output (artifact, release asset, .zip/.tar.gz): list_artifacts then archive, never into the chat. History: list_commits / compare; recover a file or folder from another branch or commit with restore_file (server-side, any size). Builds: run_workflow / rerun_run. Omit branch for the default branch.';
 
 async function handleOne(msg, accounts, profile) {
   const isNote = !msg || msg.id === undefined;
@@ -26,7 +26,7 @@ async function handleOne(msg, accounts, profile) {
       return ok({
         protocolVersion: VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS[0],
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: 'github-file-manager', version: '1.6.0' },
+        serverInfo: { name: 'github-file-manager', version: '1.7.0' },
         instructions: INSTRUCTIONS,
       });
     case 'ping':
