@@ -69,10 +69,10 @@
 ## สถานะการทดสอบ (ซื่อตรงตามจริง)
 - ชุด A (แคช/ETag/retry, tarball search, `repo_brief`): ทดสอบกับ GitHub จำลองแล้ว และ `search_code` แบบ tarball ผ่านบน server จริงแล้ว
 - ทดสอบบน GitHub จริงแล้ว (2026-12-02): `list_commits`, `compare` (แบบ commit และ `base...head`), `read_file` (`paths`/`ranges`/`around`), `search_code` (`queries[]`, tarball กับ 820 ไฟล์), `list_artifacts` และ `list_runs` (ได้ผลว่าง เพราะยังไม่มี run), `edit_file` แบบ `old_str` หลายไฟล์ใน commit เดียว, `write_files` (ข้อความ)
-- **ยังไม่เคยเรียกบน GitHub จริง:** `archive` (ยังไม่มี artifact หรือ release asset ให้ลอง), `write_files` base64, `edit_file` ตามเลขบรรทัด, `run_workflow`, `rerun_run`, `compare` ที่ ref มี `/`, `compare` แบบ `patch=true`, การแบ่งหน้าของ `compare`
+- **ยังไม่เคยเรียกบน GitHub จริง:** `write_files` base64, `edit_file` ตามเลขบรรทัด, `run_workflow`, `rerun_run`, `compare` ที่ ref มี `/`, `compare` แบบ `patch=true`, การแบ่งหน้าของ `compare`
 - แคช tarball (`tarballUnpacked`), `slim.js` และ `?tools=core` ทดสอบกับ GitHub จำลองและเรียก handler ใน Node เท่านั้น ยังไม่ได้ยืนยันว่า instance จริงเก็บแคชข้ามคำสั่ง
-- จุดที่เสี่ยงที่สุด: ดาวน์โหลด artifact/release asset ที่ต้องตาม redirect 302 ไปยัง URL เซ็นของ GitHub (คาดว่า `fetch` ไม่ส่ง token ข้ามโฮสต์), รูปแบบ ref ที่มี `/` ใน `compare`, การแบ่งหน้าของ `compare`
-- แก้บน branch fix/brief-hint-account (ยังไม่ merge, ยังไม่ได้ทดสอบบน server จริง ทดสอบ logic ด้วย Node กับข้อมูลจำลองแล้ว): (1) `repo_brief` ลิงก์ "read more" ชี้ไปบรรทัดที่ตัดจริงเมื่อตัดด้วย max_chars (เดิมชี้ไปบรรทัด lines+1 ทำให้ข้ามบรรทัด) (2) ไม่ใส่ `account` = ใช้บัญชีที่ชื่อตรงกับเจ้าของใน `repo` ก่อน ไม่ตรงใช้บัญชีแรก
+- จุดที่เสี่ยงที่สุด: ดาวน์โหลด release asset ที่ต้องตาม redirect 302 (artifact ผ่านแล้ว), รูปแบบ ref ที่มี `/` ใน `compare`, การแบ่งหน้าของ `compare`
+- แก้บน branch fix/brief-hint-account (ยังไม่ merge, ยังไม่ได้ทดสอบบน server จริง ทดสอบ logic ด้วย Node กับข้อมูลจำลองแล้ว): (1) `repo_brief` ลิงก์ "read more" ชี้ไปบรรทัดที่ตัดจริงเมื่อตัดด้วย max_chars (เดิมชี้ไปบรรทัด lines+1 ทำให้ข้ามบรรทัด) (2) ไม่ใส่ `account` = ใช้บัญชีที่ชื่อตรงกับเจ้าของใน `repo` ก่อน ไม่ตรงใช้บัญชีแรก (3) `archive search` ยกเพดาน `max_file_kb` จาก 1000 เป็น 16000 (ค่าเริ่มต้นยัง 400: ค้นไฟล์ใหญ่เช่น lifted-C ต้องส่ง max_file_kb เอง) ผลทดสอบจริง 2026-12-02 กับ artifact ของ Freed1680/NF: `archive` list/read ผ่าน (ดาวน์โหลด artifact ตาม redirect ได้) ส่วน search ไฟล์ >1000 KB ถูกข้ามก่อนแก้ข้อ 3 และยังไม่ได้ลองค้นทั้ง artifact 456 MB ว่าทันเวลา
 - ถ้าเครื่องมือใดพังบน server จริง ให้แก้แล้วบันทึกไว้ที่นี่
 
 ## งานปัจจุบัน
