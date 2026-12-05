@@ -33,7 +33,7 @@ module.exports = async function handler(req, res) {
       return res.json({ ok: true, providers: A.PROVIDERS, agents: (await A.load(c)).map(A.pub) });
     }
     if (b.action === 'add') {
-      const key = String(b.key || '').trim();
+      const key = String(b.key || '').replace(/[\s"'`]+/g, '');
       if (!b.provider && !A.canDetect(key)) {
         return res.json({ ok: false, needProvider: true, error: 'ดูไม่ออกว่า key เป็นของเจ้าไหน เลือกผู้ให้บริการแล้วกดเพิ่มอีกครั้ง' });
       }
