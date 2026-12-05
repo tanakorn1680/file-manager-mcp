@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agents</title>
+<style>
+  :root { color-scheme: light dark; --b: #8884; --a: #2563eb; }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 560px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.3rem; margin: 0 0 12px; }
+  h2 { font-size: 1.05rem; margin: 22px 0 8px; }
+  label { display: block; margin: 10px 0 4px; font-size: .9rem; opacity: .8; }
+  input, select, button { font: inherit; width: 100%; box-sizing: border-box; padding: 10px; border: 1px solid var(--b); border-radius: 8px; background: transparent; color: inherit; }
+  button { background: var(--a); color: #fff; border: 0; margin-top: 12px; cursor: pointer; }
+  button.sec { background: transparent; color: inherit; border: 1px solid var(--b); }
+  button.del { width: auto; margin: 0; padding: 6px 12px; background: #dc2626; }
+  button:disabled { opacity: .5; }
+  .card { border: 1px solid var(--b); border-radius: 10px; padding: 10px 12px; margin: 8px 0; display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+  .card small { opacity: .7; display: block; word-break: break-word; }
+  #msg { margin: 12px 0; min-height: 1.4em; font-size: .95rem; }
+  .err { color: #dc2626; } .ok { color: #16a34a; }
+  .hide { display: none; }
+</style>
+</head>
+<body>
+<h1>AI Agents</h1>
+
+<div id="login">
+  <label for="ck">ลิงก์ตัวเชื่อม A (หรือ key)</label>
+  <input id="ck" type="password" autocomplete="off" placeholder="https://…/api/mcp?key=s1.…">
+  <button id="go">เข้า</button>
+</div>
+
+<div id="main" class="hide">
+  <h2>Agent ที่มี</h2>
+  <div id="list"></div>
+
+  <h2>เพิ่ม Agent</h2>
+  <label for="nm">ชื่อ (ไม่มีเว้นวรรค)</label>
+  <input id="nm" maxlength="24" placeholder="เช่น Claude, Coder, Reviewer">
+  <label for="ak">API key</label>
+  <input id="ak" type="password" autocomplete="off">
+  <label for="pv">ผู้ให้บริการ</label>
+  <select id="pv"><option value="">ดูจาก key อัตโนมัติ</option></select>
+  <div id="bw" class="hide">
+    <label for="bu">base URL (https://…/v1)</label>
+    <input id="bu" placeholder="https://api.example.com/v1">
+  </div>
+  <button id="chk" class="sec">ตรวจ key + ดึงรายชื่อโมเดล</button>
+  <label for="md">โมเดล</label>
+  <select id="md"><option value="">(ตรวจ key ก่อน)</option></select>
+  <label for="rl">หน้าที่ (ไม่บังคับ เช่น เขียนโค้ด / ตรวจงาน / วางแผน)</label>
+  <input id="rl" maxlength="200">
+  <button id="add">เพิ่ม</button>
+</div>
+
+<div id="msg"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+let KEY = sessionStorage.getItem('k') || '';
+const parseKey = s => { const m = /[?&]key=([^&#\s]+)/.exec(s); return m ? decodeURIComponent(m[1]) : s.trim(); };
+function say(t, cls) { const m = $('msg'); m.textContent = t || ''; m.className = cls || ''; }
+async function api(body) {
+  const r = await fetch('/api/agents', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + KEY }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({ ok: false, error: 'ตอบกลับไม่ถูกต้อง (' + r.status + ')' }));
+  if (!j.ok) throw new Error(j.error || 'error ' + r.status);
+  return j;
+}
+function busy(btn, on) { btn.disabled = on; }
+function draw(agents) {
+  const box = $('list');
+  box.textContent = '';
+  if (!agents.length) { box.textContent = 'ยังไม่มี'; return; }
+  for (const a of agents) {
+    const d = document.createElement('div'); d.className = 'card';
+    const t = document.createElement('div');
+    const n = document.createElement('b'); n.textContent = a.name;
+    const s = document.createElement('small'); s.textContent = a.provider + ' / ' + a.model + (a.role ? ' — ' + a.role : '');
+    t.append(n, s);
+    const x = document.createElement('button'); x.className = 'del'; x.textContent = 'ลบ';
+    x.onclick = async () => {
+      if (!confirm('ลบ ' + a.name + ' ?')) return;
+      try { draw((await api({ action: 'remove', name: a.name })).agents); say('ลบแล้ว', 'ok'); } catch (e) { say(e.message, 'err'); }
+    };
+    d.append(t, x); box.append(d);
+  }
+}
+async function enter() {
+  say('กำลังโหลด…');
+  try {
+    const j = await api({ action: 'list' });
+    sessionStorage.setItem('k', KEY);
+    $('login').classList.add('hide'); $('main').classList.remove('hide');
+    const pv = $('pv');
+    if (pv.options.length === 1) for (const p of j.providers) pv.add(new Option(p, p));
+    draw(j.agents); say('');
+  } catch (e) { say(e.message, 'err'); }
+}
+$('go').onclick = () => { KEY = parseKey($('ck').value); if (KEY) enter(); };
+$('pv').onchange = () => $('bw').classList.toggle('hide', $('pv').value !== 'custom');
+$('chk').onclick = async () => {
+  const b = $('chk'); busy(b, true); say('กำลังตรวจ…');
+  try {
+    const j = await api({ action: 'models', key: $('ak').value, provider: $('pv').value, base: $('bu').value });
+    const md = $('md'); md.textContent = '';
+    for (const m of j.models) md.add(new Option(m, m));
+    if (!j.models.length) md.add(new Option('(ไม่พบรายชื่อ)', ''));
+    $('pv').value = j.provider; $('bw').classList.toggle('hide', j.provider !== 'custom');
+    say('key ใช้ได้ (' + j.provider + ') เลือกโมเดลแล้วกด เพิ่ม', 'ok');
+  } catch (e) { say(e.message, 'err'); }
+  busy(b, false);
+};
+$('add').onclick = async () => {
+  const b = $('add'); busy(b, true); say('กำลังบันทึก…');
+  try {
+    const j = await api({ action: 'add', name: $('nm').value, key: $('ak').value, provider: $('pv').value, base: $('bu').value, model: $('md').value, role: $('rl').value });
+    draw(j.agents); $('ak').value = ''; $('nm').value = ''; $('rl').value = '';
+    say('เพิ่มแล้ว', 'ok');
+  } catch (e) { say(e.message, 'err'); }
+  busy(b, false);
+};
+if (KEY) enter();
+</script>
+</body>
+</html>
