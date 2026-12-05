@@ -40,10 +40,10 @@ HANDOFF.txt — File-manager-VC (ตัวเชื่อม A) — งาน AI
 - ทดสอบใน Node กับ provider/GitHub จำลองผ่าน
 - ทดสอบบน server จริง (2026-12-05, main 3d7ad90) ผ่าน: files อ่านไฟล์ได้ทั้ง agent_ask/agent_run, สลับตัวสำรอง groq->groq2 และ gemini->groq, fallback:false ล้มทันทีไม่สลับ, files เกิน 8 ถูกปฏิเสธ, ทีมส่งงานกันได้ (agent_run 3 call), Groq ค่าเริ่มต้น = openai/gpt-oss-120b
 - ยังไม่ได้ทดสอบ: files ที่ client ส่งเป็นข้อความ, เวลารวมสูงสุดจริง, provider อื่นนอกจาก Groq/Gemini
-- ปัญหาที่พบ (ยังไม่แก้): agent gemini ค่าเริ่มต้น gemini-flash-latest หมดเวลาเมื่อมี files (ไม่มี files ตอบทัน) ส่วน gemini-flash-lite-latest ตอบถูกและเร็ว สมมติฐาน: รุ่นคิดก่อนตอบ และ lib/agents.js ไม่จำกัดการคิดของ Google (maxOutputTokens = max_tokens+8192) ตอนนี้ตัวสำรองช่วยไว้ ถ้าจะแก้ต้องลองจำกัดการคิด (thinkingConfig) บน server จริงก่อน อย่าเดาพารามิเตอร์
-- branch agent-files-errmsg: ไฟล์ที่อ่านไม่ได้ใน files ขึ้น error ที่ระบุ path/branch (ทดสอบกับ client จำลองใน Node แล้ว ยังไม่ merge เข้า main)
+- merge errmsg เข้า main แล้ว (2026-12-05) ทดสอบบน server จริงผ่าน: ไฟล์ที่ไม่มีขึ้น "files: cannot read owner/repo:path (Not Found) - check the path, branch and files_account"
+- Gemini (commit 459c26d): lib/agents.js จำกัดการคิดของรุ่น *flash* (thinkingBudget 1024; ถ้า API ตอบ 400 เรื่อง thinking จะลองใหม่โดยไม่ใส่) ผลบน server จริง: agent_ask gemini-flash-latest + files ผ่าน 2/2 (ก่อนแก้หมดเวลา 2/2) แต่ agent_run ที่ gemini เป็นหัวหน้า (fallback:false) หมดเวลา 1 ครั้ง; แต่ละ call ของ flash-latest ยังช้าราวสิบกว่าวินาที ทีมที่เรียกต่อกันหลาย call จึงเสี่ยงเกินเวลา ใช้ gemini-flash-lite-latest หรือ groq เป็นหัวหน้าทีมจะเร็วกว่า; ยังไม่ได้ทดสอบ thinkingBudget บนรุ่นอื่นของ Google
+- ข้อสังเกต: บัญชี Freed1680 เขียนลง tanakorn1680/File-manager-VC ไม่ได้ (ได้แต่อ่าน) ใช้บัญชีเริ่มต้น tanakorn1680 สำหรับการเขียน
 
 งานต่อไป
-1) merge branch agent-files-errmsg เข้า main แล้วลองเรียก agent_ask ด้วยไฟล์ที่ไม่มี ดูว่า error ระบุ path
-2) แก้ปัญหา gemini-flash-latest หมดเวลา (ดูด้านบน) แล้วทดสอบบน server จริง
-3) repo เป็น public และมี agents.enc บน branch agents-data: เจ้าของต้องตั้ง Private เอง (ตัวเชื่อมเปลี่ยน visibility ไม่ได้)
+1) repo เป็น public และมี agents.enc บน branch agents-data: เจ้าของต้องตั้ง Private เอง (ตัวเชื่อมเปลี่ยน visibility ไม่ได้)
+2) ถ้าจะให้ Gemini เร็วขึ้นอีก: วัดเวลาต่อ call แล้วลอง thinkingBudget ต่ำลง หรือใช้ flash-lite เป็นค่าเริ่มต้นของ agent gemini (ต้องทดสอบบน server จริงทุกครั้ง)
