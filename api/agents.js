@@ -1,6 +1,6 @@
 'use strict';
-// Back end of the Agents page (/agents.html): list / models / add / remove agents.
-// Auth: the connector URL's key (s1.… from the setup page) or the ACCESS_KEY, sent as Bearer.
+// Back end of the "AI Agent" card on the setup page (index.html): list / add (API key only) / remove.
+// Auth: the connector URL's key (s1.…) or the ACCESS_KEY, sent as Bearer.
 
 const { accessKey, keyFromRequest, resolveAccounts, sleep } = require('../lib/auth');
 const { createClient } = require('../lib/gh');
@@ -30,28 +30,31 @@ module.exports = async function handler(req, res) {
     const c = createClient(auth.accounts[acc]);
 
     if (b.action === 'list') {
-      return res.json({ ok: true, store: A.storeRepo(), accounts: names, providers: A.PROVIDERS, agents: (await A.load(c)).map(A.pub) });
-    }
-    if (b.action === 'models') {
-      const r = await A.probe(b.key, b.provider, b.base);
-      return res.json({ ok: true, provider: r.provider, models: r.models });
+      return res.json({ ok: true, providers: A.PROVIDERS, agents: (await A.load(c)).map(A.pub) });
     }
     if (b.action === 'add') {
-      const name = String(b.name || '').trim();
-      if (!A.NAME_RE.test(name)) throw new Error('ชื่อ 1-24 ตัว (ตัวอักษร ตัวเลข _ . -) ห้ามเว้นวรรค');
-      const model = String(b.model || '').trim();
-      if (!model) throw new Error('ต้องเลือกโมเดล');
       const key = String(b.key || '').trim();
+      if (!b.provider && !A.canDetect(key)) {
+        return res.json({ ok: false, needProvider: true, error: 'ดูไม่ออกว่า key เป็นของเจ้าไหน เลือกผู้ให้บริการแล้วกดเพิ่มอีกครั้ง' });
+      }
       const p = await A.probe(key, b.provider, b.base);
-      const agent = { name, provider: p.provider, model, key, role: String(b.role || '').trim().slice(0, 200) };
-      if (p.provider === 'custom') agent.base = String(b.base).trim();
+      const model = A.pickDefault(p.models, p.provider);
+      if (!model) throw new Error('ดึงรายชื่อโมเดลของ key นี้ไม่ได้');
+      const rec = { provider: p.provider, key, model, models: p.models.slice(0, 40) };
+      if (p.provider === 'custom') rec.base = String(b.base).trim();
       const list = await A.load(c);
-      const i = list.findIndex(x => x.name.toLowerCase() === name.toLowerCase());
-      if (i >= 0) list[i] = agent;
-      else if (list.length >= 12) throw new Error('มี agent ได้ไม่เกิน 12 ตัว');
-      else list.push(agent);
+      const same = list.findIndex(x => x.key === key);
+      let name;
+      if (same >= 0) {
+        list[same] = { ...list[same], ...rec };
+        name = list[same].name;
+      } else {
+        if (list.length >= 12) throw new Error('มี agent ได้ไม่เกิน 12 ตัว');
+        name = A.autoName(list, p.provider);
+        list.push({ name, role: '', ...rec });
+      }
       await A.save(c, list);
-      return res.json({ ok: true, agents: list.map(A.pub) });
+      return res.json({ ok: true, added: name, agents: list.map(A.pub) });
     }
     if (b.action === 'remove') {
       const list = await A.load(c);
