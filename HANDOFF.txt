@@ -24,7 +24,7 @@ HANDOFF.txt — File-manager-VC (ตัวเชื่อม A) — งาน AI
 - agents.enc บน branch agents-data ของ repo เก็บ = env AGENTS_STORE (owner/name) หรือ repo ที่ Vercel deploy
   (VERCEL_GIT_REPO_OWNER/SLUG) — ต้องเป็น repo private; ใช้ token บัญชีแรกในตัวเชื่อม
 - เปลี่ยน ACCESS_KEY = อ่าน agents.enc ไม่ได้ ต้องเพิ่ม agent ใหม่
-- เพดาน agent_run: max_calls 8 (≤0020), max_tokens 1500 (≤4000), เวลารวม ~26 วิ (Vercel จำกัด 30 วิ)
+- เพดาน agent_run: max_calls 8 (≤20), max_tokens 1500 (≤4000), เวลารวม ~26 วิ (Vercel จำกัด 30 วิ)
   หมดเวลา/เกินโควต้า = คืนงานที่เสร็จแล้ว ให้ AI เรียกซ้ำด้วย context ที่คืนไป
 
 ยังไม่เคยทดสอบบนของจริง (ไม่มีเครือข่ายใน sandbox)
