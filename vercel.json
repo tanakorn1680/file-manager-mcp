@@ -1,5 +1,8 @@
 {
   "functions": {
     "api/*.js": { "maxDuration": 30 }
+  },
+  "git": {
+    "deploymentEnabled": { "agents-data": false }
   }
 }
