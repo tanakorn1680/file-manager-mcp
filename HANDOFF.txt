@@ -33,5 +33,11 @@ HANDOFF.txt — File-manager-VC (ตัวเชื่อม A) — งาน AI
   VERCEL_GIT_REPO_OWNER/SLUG (ถ้าไม่มีให้ตั้ง AGENTS_STORE); อ่าน branch ที่ยังไม่มีต้องคืน 404
 - ถ้าเจอปัญหา ให้แก้เฉพาะไฟล์ agent อย่าเขียน tools_ext.js ใหม่ (บทเรียน 2026-12-02 ใน CONTEXT.md)
 
+อัปเดต 2026-12-05 (branch agent-files-fallback)
+- agent_ask/agent_run: พารามิเตอร์ files ("owner/repo@branch:path:10-80", เซิร์ฟเวอร์อ่านเอง, ≤8 ไฟล์/16000 ตัวอักษร), files_account, fallback
+- ตัวไหนล้ม สลับตัวสำรองเอง (ลองรวมไม่เกิน 3 ตัว); Groq ที่ค่าเริ่มต้นเป็น allam ใช้ openai/gpt-oss-120b แทน; ตัดคำสั่ง <summary> ของหัวหน้า/ตัวเดี่ยว
+- ไฟล์: lib/agent_files.js (ใหม่), lib/agents.js, lib/tools_agents.js
+- ทดสอบใน Node กับ provider/GitHub จำลองผ่าน ยังไม่ได้ทดสอบบน server จริง
+
 งานต่อไป
 (ยังไม่มี — รอผู้ใช้ทดสอบกับของจริงแล้วบอกผล/ข้อผิดพลาด)
