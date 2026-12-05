@@ -40,6 +40,9 @@
   details { margin-top:14px; }
   summary { cursor:pointer; color:var(--muted); font-size:14px; }
   details textarea { margin:10px 0; }
+  ul.al:empty::before { content:"ยังไม่มี Agent"; }
+  select { width:100%; padding:11px 12px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--text); font:inherit; margin-top:8px; }
+  #aextra input { margin-top:8px; }
   .hidden { display:none !important; }
 </style>
 </head>
@@ -72,6 +75,14 @@
       <button class="primary full" id="copy">คัดลอก URL</button>
       <div class="st" id="st2" role="status"></div>
       <p class="note">เพิ่มหรือลบบัญชีแล้ว URL จะเปลี่ยน ต้องนำ URL ใหม่ไปแทนใน Claude</p>
+    </section>
+    <section class="card">
+      <h2>AI Agent</h2>
+      <ul id="alist" class="al"></ul>
+      <div class="row"><input id="akey" type="password" autocomplete="off" placeholder="วาง API key ของ AI เพื่อเพิ่ม Agent"><button class="primary" id="aadd">เพิ่ม</button></div>
+      <div id="aextra" class="hidden"><select id="aprov"></select><input id="abase" class="hidden" placeholder="base URL เช่น https://api.example.com/v1"></div>
+      <div class="st" id="st3" role="status"></div>
+      <p class="note">ใส่แค่ key บอกค่าย/โมเดลให้เอง หน้าที่และการใช้งาน AI ที่ใช้ตัวเชื่อมจะกำหนดเอง ไม่ต้องเปลี่ยน URL</p>
     </section>
   </div>
 </main>
@@ -110,7 +121,7 @@
     try {
       var s = await post({ action: 'status' });
       sessionStorage.setItem('k', KEY);
-      env = s.envToken;
+      env = s.envToken; setTimeout(loadAgents, 0);
       $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); $('#out').classList.remove('hidden');
       var saved = localStorage.getItem('gm_url');
       if (saved) {
@@ -199,6 +210,49 @@
       selectUrl();
       say('#st2', 'คัดลอกอัตโนมัติไม่ได้ เลือก URL ไว้ให้แล้ว กดค้างแล้วเลือก "คัดลอก"', 'err');
     });
+  };
+
+  // ---- AI Agent: add by API key only ----
+  function akey() { var m = /[?&]key=([^&#\s]+)/.exec(localStorage.getItem('gm_url') || ''); return m ? decodeURIComponent(m[1]) : KEY; }
+  async function aapi(body) {
+    var r = await fetch('/api/agents', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + akey() }, body: JSON.stringify(body) });
+    var j = null;
+    try { j = await r.json(); } catch (e) {}
+    if (!j) throw new Error('เซิร์ฟเวอร์ตอบกลับผิดปกติ (HTTP ' + r.status + ')');
+    if (!r.ok || j.ok === false) { var er = new Error(j.error || ('HTTP ' + r.status)); er.need = !!j.needProvider; throw er; }
+    return j;
+  }
+  function drawAgents(l) {
+    $('#alist').innerHTML = l.map(function (a) {
+      return '<li><span class="dot"></span><span class="n">' + esc(a.name) + ' <span class="t">' + esc(a.provider + ' · ' + a.model) + '</span></span><button class="del" data-ar="' + esc(a.name) + '">ลบ</button></li>';
+    }).join('');
+  }
+  async function loadAgents() {
+    try {
+      var j = await aapi({ action: 'list' });
+      var p = $('#aprov');
+      if (!p.options.length) p.innerHTML = '<option value="">เลือกผู้ให้บริการ</option>' + j.providers.map(function (x) { return '<option>' + esc(x) + '</option>'; }).join('');
+      drawAgents(j.agents); say('#st3', '');
+    } catch (e) { say('#st3', e.message, 'err'); }
+  }
+  $('#aprov').onchange = function () { $('#abase').classList.toggle('hidden', $('#aprov').value !== 'custom'); };
+  $('#aadd').onclick = async function () {
+    var k = $('#akey').value.trim();
+    if (!k) return say('#st3', 'วาง API key ก่อน', 'err');
+    var b = $('#aadd'); b.disabled = true; say('#st3', 'กำลังตรวจ key…');
+    try {
+      var j = await aapi({ action: 'add', key: k, provider: $('#aprov').value, base: $('#abase').value.trim() });
+      drawAgents(j.agents); $('#akey').value = ''; $('#aprov').value = ''; $('#abase').value = '';
+      $('#aextra').classList.add('hidden'); $('#abase').classList.add('hidden');
+      say('#st3', 'เพิ่มแล้ว: ' + j.added, 'good');
+    } catch (e) { if (e.need) $('#aextra').classList.remove('hidden'); say('#st3', e.message, 'err'); }
+    b.disabled = false;
+  };
+  $('#alist').onclick = async function (e) {
+    var b = e.target.closest('button[data-ar]'); if (!b) return;
+    var n = b.getAttribute('data-ar');
+    if (!confirm('ลบ Agent ' + n + ' ?')) return;
+    try { drawAgents((await aapi({ action: 'remove', name: n })).agents); say('#st3', 'ลบแล้ว', 'good'); } catch (er) { say('#st3', er.message, 'err'); }
   };
 
   if (KEY) enter();

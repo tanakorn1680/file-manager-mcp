@@ -29,7 +29,7 @@
 | `tools_ext.js` | ประกอบรายการเครื่องมือทั้งหมด + `edit_file` (แทนที่ข้อความ หรือระบุเลขบรรทัด) |
 | `slim.js` | ย่อคำอธิบายเครื่องมือใน `tools/list` (ลดบริบทของ AI) + โปรไฟล์ `?tools=core` |
 | `agents.js`, `tools_agents.js` | ทีม AI Agent (พอร์ตจาก AI-VC): `agent_list`, `agent_ask`, `agent_run`; เก็บ agent+API key เข้ารหัสไว้ในไฟล์ `agents.enc` บน branch `agents-data` ของ repo เก็บ (`AGENTS_STORE` หรือ repo ที่ deploy); รายละเอียดดู `HANDOFF.txt` |
-| `api/agents.js`, `agents.html` | หน้าเพิ่ม/ลบ Agent ด้วย API key (เปิด `/agents.html`, ใช้ลิงก์ตัวเชื่อม A เป็นรหัสเข้า) |
+| `api/agents.js` + การ์ด "AI Agent" ใน `index.html` | เพิ่ม/ลบ Agent ด้วย API key อย่างเดียว (ค่าย/โมเดลเดาให้เอง; หน้าที่และโมเดลต่อครั้งให้ AI ที่ใช้ตัวเชื่อมกำหนด) |
 
 ### กฎการประกอบเครื่องมือ (`tools_ext.js`)
 - ลำดับความสำคัญเมื่อชื่อซ้ำ: `EXTRA` → `tools_b` → `tools_c` → `tools_v2` → `tools_more` → `tools.js` (ตัวแรกชนะ)
