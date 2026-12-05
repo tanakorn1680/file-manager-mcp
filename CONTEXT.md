@@ -68,7 +68,8 @@
 - แคชมีผลเฉพาะตอน instance ยังอุ่นอยู่ (cold start แคชหาย); แคช tarball เก็บแค่ commit ล่าสุด 1 ชุด หลังแก้ไฟล์ (commit ใหม่) การค้นหาครั้งแรกจะดาวน์โหลดใหม่
 - `search_code` ที่ใช้ tarball ไม่ได้ (repo เกิน 80 MB หรือช้า) จะดึงทีละไฟล์ได้ไม่เกิน `max_files` (ค่าเริ่มต้น 60, ปรับได้ถึง 600) ถ้าเกินจะบอกให้บีบ `path`/`glob`
 - ผลลัพธ์ตัดที่ 100,000 ตัวอักษรต่อ call
-- ไม่มีเครื่องมือลบ repo, เปลี่ยน visibility, ลบ release/asset โดยตั้งใจ
+- ไม่มีเครื่องมือลบ repo, ลบ release/asset โดยตั้งใจ
+- `lib/tools_admin.js` (โหลดผ่าน tools_git.js ใน try/catch): `delete_branch` (ไม่ลบ default branch และ agents-data; dry_run), `set_repo_private` (ทำเป็น private เท่านั้น), `merge_branch`, `rename_repo` (เปลี่ยนชื่อ repo ภายใต้เจ้าของเดิม; dry_run; ถ้าเป็น repo ที่ deploy/เก็บ agents ต้องใส่ confirm=true) — rename_repo เพิ่ม 2026-12-05 ยังไม่เคยเรียกบน GitHub จริง
 - เครื่องมือเปลี่ยนแล้ว แชทเก่าไม่เห็น ต้องเปิดแชทใหม่หรือเชื่อมตัวเชื่อมใหม่
 
 ## สถานะการทดสอบ (ซื่อตรงตามจริง)

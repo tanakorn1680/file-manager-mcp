@@ -44,6 +44,11 @@ HANDOFF.txt — File-manager-VC (ตัวเชื่อม A) — งาน AI
 - Gemini (commit 459c26d): lib/agents.js จำกัดการคิดของรุ่น *flash* (thinkingBudget 1024; ถ้า API ตอบ 400 เรื่อง thinking จะลองใหม่โดยไม่ใส่) ผลบน server จริง: agent_ask gemini-flash-latest + files ผ่าน 2/2 (ก่อนแก้หมดเวลา 2/2) แต่ agent_run ที่ gemini เป็นหัวหน้า (fallback:false) หมดเวลา 1 ครั้ง; แต่ละ call ของ flash-latest ยังช้าราวสิบกว่าวินาที ทีมที่เรียกต่อกันหลาย call จึงเสี่ยงเกินเวลา ใช้ gemini-flash-lite-latest หรือ groq เป็นหัวหน้าทีมจะเร็วกว่า; ยังไม่ได้ทดสอบ thinkingBudget บนรุ่นอื่นของ Google
 - ข้อสังเกต: บัญชี Freed1680 เขียนลง tanakorn1680/File-manager-VC ไม่ได้ (ได้แต่อ่าน) ใช้บัญชีเริ่มต้น tanakorn1680 สำหรับการเขียน
 
+อัปเดต 2026-12-05 (เครื่องมือ admin)
+- lib/tools_admin.js มี delete_branch, set_repo_private, merge_branch อยู่แล้ว; เพิ่ม rename_repo (repo, new_name, dry_run, confirm, account) แบบเสริมในไฟล์เดิมนี้ ไม่แตะ tools_ext.js
+- rename_repo ปฏิเสธชื่อที่มีอยู่แล้ว/ชื่อไม่ถูกรูปแบบ และถ้าเป็น repo ที่ deploy หรือเก็บ agents.enc (AGENTS_STORE / VERCEL_GIT_REPO_*) ต้องใส่ confirm=true; เปลี่ยนชื่อแล้วต้องแก้ AGENTS_STORE และ Vercel Git link เอง
+- ยังไม่เคยเรียก rename_repo บน GitHub จริง; เครื่องมือใหม่ต้องเปิดแชทใหม่ถึงจะเห็น (รอ Vercel deploy ก่อน)
+
 งานต่อไป
-1) repo เป็น public และมี agents.enc บน branch agents-data: เจ้าของต้องตั้ง Private เอง (ตัวเชื่อมเปลี่ยน visibility ไม่ได้)
+1) repo เป็น public และมี agents.enc บน branch agents-data: ใช้ set_repo_private (บัญชี tanakorn1680 ซึ่งเป็นเจ้าของ) ให้เจ้าของสั่ง/ยืนยันก่อน; branch agent-files-fallback และ agent-files-errmsg ลบได้ด้วย delete_branch (dry_run ก่อน) — ยังไม่ได้ทำ
 2) ถ้าจะให้ Gemini เร็วขึ้นอีก: วัดเวลาต่อ call แล้วลอง thinkingBudget ต่ำลง หรือใช้ flash-lite เป็นค่าเริ่มต้นของ agent gemini (ต้องทดสอบบน server จริงทุกครั้ง)
