@@ -1,0 +1,36 @@
+HANDOFF.txt — File-manager-VC (ตัวเชื่อม A) — งาน AI Agent
+
+เป้าหมาย
+เอาระบบทีม AI Agent จาก AI-VC (tanakorn1680/AI-VC) มาใส่ตัวเชื่อม A ให้ผู้ใช้เพิ่ม Agent ด้วย API key
+แล้ว AI ที่ใช้ตัวเชื่อมเรียก Agent ช่วยคิด / แบ่งงาน / ทำงานร่วมกัน / สั่งกันเองได้ ให้ง่ายและประหยัด
+
+ทำแล้ว (commit 085592f + 9aefce6)
+- lib/agents.js       : เก็บ agent เข้ารหัส AES-256-GCM (key ได้จาก ACCESS_KEY), provider (Anthropic, OpenAI, Google,
+                        OpenRouter, DeepSeek, Groq, xAI, Mistral, Together, Z.ai, custom), เดา provider จาก prefix ของ key,
+                        ดึงรายชื่อโมเดล, เรียกโมเดล, engine ทีม (runTeam)
+- lib/tools_agents.js : เครื่องมือให้ AI: agent_list, agent_ask (ถาม 1 ตัว), agent_run (ทีมทำงานเอง)
+- api/agents.js + agents.html : หน้าเว็บเพิ่ม/ลบ Agent (ใช้ลิงก์ตัวเชื่มต่อ A เป็นรหัสเข้า) — key ไม่ผ่านแชท AI
+- ต่อเข้า lib/tools_ext.js แบบ try/catch + ใส่ใน OWN (ไม่แตะโค้ดเดิม) — ไฟล์ agent พัง = แค่ agent_* หาย เซิร์ฟเวอร์ยังทำงาน
+- vercel.json: ปิด deploy ของ branch agents-data (ไม่ให้เพิ่ม/ลบ agent แล้ว build ใหม่)
+
+วิธีทำงาน
+- Agent ถูกเก็บใน agents.enc บน branch agents-data ของ repo เก็บ = env AGENTS_STORE (owner/name) หรือ repo ที่ Vercel deploy
+  (VERCEL_GIT_REPO_OWNER/SLUG) — ต้องเป็น repo private; ใช้ token ของบัญชีแรกในตัวเชื่อม (หรือพารามิเตอร์ account)
+- เปลี่ยน ACCESS_KEY = อ่าน agents.enc ไม่ได้ ต้องเพิ่ม agent ใหม่
+- agent_run: lead แบ่งงานด้วยแท็ก <delegate to="ชื่อ">งาน</delegate> (ได้สูงสุด 4 งาน ทำพร้อมกัน) ทีมสั่งต่อกันได้ (max_depth ค่าเริ่มต้น 2,
+  ต่อ agent 2 รอบ), ผลงานที่ส่งกลับขึ้นไปคือ <summary> (ไม่มี = ตัด 800 ตัว) แนวเดียวกับ AI-VC
+- เพดาน: max_calls (8, สูงสุด 20), max_tokens ต่อครั้ง (1500, สูงสุด 4000), เวลารวม ~26 วิ (Vercel จำกัด api/*.js 30 วิ)
+  ถ้าหมดเวลา/เกินโควต้า จะคืนงานที่เสร็จแล้ว ให้ AI เรียก agent_run อีกครั้งด้วย context ที่คืนไป (วนได้เรื่อย ๆ)
+
+ยังไม่เคยทดสอบบนของจริง (ไม่มีเครือข่ายใน sandbox)
+- ทั้งหมด: เพิ่ม agent ผ่าน /agents.html, สร้าง branch agents-data อัตโนมัติ, agent_list/ask/run, การเรียกแต่ละ provider
+- ความเสี่ยง: OpenAI ใช้ max_completion_tokens; บาง env อาจไม่มี VERCEL_GIT_REPO_OWNER/SLUG (ถ้าไม่มีให้ตั้ง AGENTS_STORE);
+  readFile ของ branch ที่ยังไม่มีต้องคืน 404 (ถ้าไม่ จะ error ตอน list ครั้งแรก)
+- ถ้าเจอปัญหาในไฟล์ agent ให้แก้ไฟล์นั้นเท่านั้น อย่าเขียน tools_ext.js ใหม่ (บทเรียน 2026-12-02 ใน CONTEXT.md)
+
+วิธีใช้ (ผู้ใช้)
+1) Deploy เสร็จ → เปิด https://<โดเมน>/agents.html → วางลิงก์ตัวเชื่อม A → เพิ่ม Agent (ชื่อ, API key, ตรวจ key, เลือกโมเดล, หน้าที่)
+2) เปิดแชทใหม่ (เครื่องมือใหม่ต้องเปิดแชทใหม่) → AI เรียก agent_list / agent_ask / agent_run ได้
+
+งานต่อไป
+(ยังไม่มี — รอผู้ใช้ทดสอบกับของจริงแล้วบอกผล/ข้อผิดพลาด)
