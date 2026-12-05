@@ -106,6 +106,15 @@
     return j;
   }
 
+  // The URL is shared with the Android app through the server (only when the store repo is private); failures are ignored
+  async function shared(body) {
+    try {
+      var r = await fetch('/api/connector', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + KEY }, body: JSON.stringify(body) });
+      var j = await r.json();
+      return j && j.ok ? j : null;
+    } catch (e) { return null; }
+  }
+
   function show(accounts, url) {
     $('#list').innerHTML = accounts.map(function (a) {
       var isEnv = a.default || a.name === 'default';
@@ -124,6 +133,9 @@
       env = s.envToken; setTimeout(loadAgents, 0);
       $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); $('#out').classList.remove('hidden');
       var saved = localStorage.getItem('gm_url');
+      var sh = await shared({ action: 'get' });
+      if (sh && sh.url) saved = sh.url;                                            // the URL shared with the app wins over this browser's copy
+      else if (sh && sh.shared && saved) shared({ action: 'put', url: saved });   // nothing shared yet: share this browser's
       if (saved) {
         try { show((await post({ action: 'inspect', base: saved })).accounts, saved); return; }
         catch (e) { localStorage.removeItem('gm_url'); say('#st1', 'URL ที่บันทึกไว้ใช้ไม่ได้แล้ว: ' + e.message, 'err'); }
@@ -141,7 +153,7 @@
     say('#st1', 'กำลังตรวจสอบกับ GitHub…');
     try {
       var r = await post(Object.assign({ action: 'seal', base: localStorage.getItem('gm_url') || '' }, extra));
-      show(r.accounts, r.url); say('#st1', okText, 'good'); return true;
+      show(r.accounts, r.url); shared({ action: 'put', url: r.url }); say('#st1', okText, 'good'); return true;
     } catch (e) { say('#st1', e.message, 'err'); return false; }
   }
 
@@ -189,7 +201,7 @@
   $('#load').onclick = async function () {
     var u = $('#base').value.trim();
     if (!u) return say('#st1', 'วาง Connector URL ก่อน', 'err');
-    try { show((await post({ action: 'inspect', base: u })).accounts, u); say('#st1', 'โหลดแล้ว', 'good'); } catch (e) { say('#st1', e.message, 'err'); }
+    try { show((await post({ action: 'inspect', base: u })).accounts, u); shared({ action: 'put', url: u }); say('#st1', 'โหลดแล้ว', 'good'); } catch (e) { say('#st1', e.message, 'err'); }
   };
 
   $('#url').addEventListener('focus', selectUrl);
