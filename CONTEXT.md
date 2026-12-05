@@ -1,4 +1,4 @@
-# CONTEXT.md — File-manager-VC
+# CONTEXT.md — file-manager-mcp (เดิมชื่อ File-manager-VC)
 
 อ่านไฟล์นี้ก่อนเริ่มงานทุกครั้ง (หรือเรียก `repo_brief` ซึ่งจะแสดงไฟล์นี้ให้เอง)
 อัปเดตล่าสุด: 2026-12-02 · เซิร์ฟเวอร์ MCP เวอร์ชัน 1.7.0
@@ -69,7 +69,7 @@
 - `search_code` ที่ใช้ tarball ไม่ได้ (repo เกิน 80 MB หรือช้า) จะดึงทีละไฟล์ได้ไม่เกิน `max_files` (ค่าเริ่มต้น 60, ปรับได้ถึง 600) ถ้าเกินจะบอกให้บีบ `path`/`glob`
 - ผลลัพธ์ตัดที่ 100,000 ตัวอักษรต่อ call
 - ไม่มีเครื่องมือลบ repo, ลบ release/asset โดยตั้งใจ
-- `lib/tools_admin.js` (โหลดผ่าน tools_git.js ใน try/catch): `delete_branch` (ไม่ลบ default branch และ agents-data; dry_run), `set_repo_private` (ทำเป็น private เท่านั้น), `merge_branch`, `rename_repo` (เปลี่ยนชื่อ repo ภายใต้เจ้าของเดิม; dry_run; ถ้าเป็น repo ที่ deploy/เก็บ agents ต้องใส่ confirm=true) — rename_repo เพิ่ม 2026-12-05 ยังไม่เคยเรียกบน GitHub จริง
+- `lib/tools_admin.js` (โหลดผ่าน tools_git.js ใน try/catch): `delete_branch` (ไม่ลบ default branch และ agents-data; dry_run), `set_repo_private` (ทำเป็น private เท่านั้น), `merge_branch`, `rename_repo` (เปลี่ยนชื่อ repo ภายใต้เจ้าของเดิม; dry_run; ถ้าเป็น repo ที่ deploy/เก็บ agents ต้องใส่ confirm=true) — rename_repo เพิ่ม 2026-12-05 ทดสอบบน GitHub จริงแล้ว: เปลี่ยน File-manager-VC -> file-manager-mcp สำเร็จ (dry_run + confirm=true)
 - เครื่องมือเปลี่ยนแล้ว แชทเก่าไม่เห็น ต้องเปิดแชทใหม่หรือเชื่อมตัวเชื่อมใหม่
 
 ## สถานะการทดสอบ (ซื่อตรงตามจริง)
